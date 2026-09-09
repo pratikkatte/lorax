@@ -1,0 +1,285 @@
+import { message, isMessage, parsePosition, formatPosition, sameLocus, unsupportedReason, validGeometry, SETTLE_MS } from './protocol.js';
+
+const ROW_ID = 'lorax-track-row';
+const CONTROL_ID = 'lorax-track-control';
+const FRAME_ID = 'lorax-track-frame';
+
+export function installBridge(win, dataset) {
+  const doc = win.document;
+  const cleanup = [];
+  let frame = null;
+  let ready = false;
+  let revision = 0;
+  let lastKey = '';
+  let timer;
+  let requestTimer;
+  let busy = false;
+  const activeRequests = new Set();
+  let pending = null;
+  let issuingLorax = false;
+  let hostDragging = false;
+  let destroyed = false;
+  let enabled = true;
+  try { enabled = win.localStorage.getItem('lorax.ucsc.visible') !== 'false'; } catch { /* storage is optional */ }
+
+  function locus() {
+    const hg = win.hgTracks || {};
+    const parsed = parsePosition(win.genomePos?.get(), win.getDb?.());
+    return parsed && { ...parsed, reverse: Boolean(hg.revCmplDisp), multiRegion: Boolean(
+      (hg.virtModeType && hg.virtModeType !== 'default') || hg.windows?.length > 1 || parsed.chrom === 'multi'
+    ) };
+  }
+
+  function geometry() {
+    const table = doc.getElementById('imgTbl');
+    // sliceDiv is the clipped portal. The panImg inside it is deliberately wider.
+    const slice = table?.querySelector('#td_data_ruler .sliceDiv')
+      || table?.querySelector('tr.imgOrd .tdData .sliceDiv');
+    const tableRect = table?.getBoundingClientRect();
+    const dataRect = slice?.getBoundingClientRect();
+    const frameRect = frame?.getBoundingClientRect();
+    if (!tableRect || !dataRect || !frameRect) return null;
+    const value = { width: frameRect.width, left: dataRect.left - frameRect.left, dataWidth: dataRect.width };
+    return validGeometry(value) ? value : null;
+  }
+
+  function sendLocus(force = false) {
+    if (!ready || !frame || !enabled || destroyed) return;
+    const current = locus();
+    const bounds = geometry();
+    if (!bounds) return;
+    const key = JSON.stringify({ locus: current, geometry: bounds });
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    revision += 1;
+    frame.contentWindow.postMessage(message('set-locus', { locus: current, geometry: bounds, dataset, revision }), win.location.origin);
+  }
+
+  function schedule(delay = SETTLE_MS) {
+    win.clearTimeout(timer);
+    timer = win.setTimeout(() => {
+      ensureRow();
+      if (!busy && !hostDragging) sendLocus();
+    }, delay);
+  }
+
+  function status(text) {
+    const element = doc.getElementById('lorax-host-status');
+    if (element) element.textContent = text;
+  }
+
+  function finishRequest(failed = false) {
+    if (!busy) return;
+    win.clearTimeout(requestTimer);
+    busy = false;
+    status(failed ? 'UCSC navigation failed. Retry the gesture or use UCSC navigation.' : '');
+    ensureRow();
+    const next = pending;
+    pending = null;
+    sendLocus(true);
+    if (!failed && next && !sameLocus(next, locus())) navigate(next);
+  }
+
+  function navigate(target) {
+    if (unsupportedReason(target, dataset) || !enabled) return;
+    if (busy) { pending = target; return; }
+    if (sameLocus(target, locus())) return;
+    busy = true;
+    status('Updating UCSC tracks…');
+    requestTimer = win.setTimeout(() => finishRequest(true), 120_000);
+    issuingLorax = true;
+    try {
+      const position = formatPosition(target);
+      if (win.imageV2.inPlaceUpdate) {
+        win.imageV2.navigateInPlace(`position=${encodeURIComponent(position)}`, null, false);
+      } else {
+        win.genomePos.set(position);
+        const form = doc.TrackHeaderForm || doc.querySelector('form[name="TrackHeaderForm"]');
+        if (form) form.submit();
+        else {
+          const url = new URL(win.location.href);
+          url.searchParams.set('position', position);
+          win.location.assign(url.href);
+        }
+      }
+    } catch (error) {
+      finishRequest(true);
+      win.console.error('Lorax UCSC navigation:', error);
+    } finally { issuingLorax = false; }
+  }
+
+  function ensureRow() {
+    if (destroyed) return;
+    const table = doc.getElementById('imgTbl');
+    if (!table) return;
+    let control = doc.getElementById(CONTROL_ID);
+    if (!control) {
+      control = doc.createElement('div');
+      control.id = CONTROL_ID;
+      control.style.cssText = 'font:13px Arial,sans-serif;margin:6px 0;text-align:left';
+      const label = doc.createElement('label');
+      const toggle = doc.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.checked = enabled;
+      toggle.id = 'lorax-track-toggle';
+      toggle.addEventListener('change', () => {
+        enabled = toggle.checked;
+        pending = null;
+        try { win.localStorage.setItem('lorax.ucsc.visible', String(enabled)); } catch { /* optional */ }
+        ensureRow();
+      });
+      label.append(toggle, ' Show Lorax');
+      const hostStatus = doc.createElement('span');
+      hostStatus.id = 'lorax-host-status';
+      hostStatus.setAttribute('role', 'status');
+      hostStatus.style.marginLeft = '12px';
+      control.append(label, hostStatus);
+      table.before(control);
+    }
+    let row = doc.getElementById(ROW_ID);
+    if (!enabled) {
+      row?.remove();
+      frame = null;
+      ready = false;
+      return;
+    }
+    if (!row) {
+      ready = false;
+      lastKey = '';
+      row = doc.createElement('tr');
+      row.id = ROW_ID;
+      // Do not participate in UCSC image handlers or the trackDb/reorder registry.
+      row.className = 'nodrag nodrop';
+      const cell = doc.createElement('td');
+      cell.colSpan = table.querySelector('tr')?.cells.length || 3;
+      cell.style.cssText = 'padding:0;border:0;overflow:hidden';
+      const header = doc.createElement('div');
+      header.style.cssText = 'background:#eef6f1;border-block:1px solid #bbd6c5;padding:4px 8px;font:12px Arial,sans-serif;text-align:left';
+      header.textContent = `${dataset.label} · Drag / horizontal scroll: genomic pan · Ctrl+wheel: genomic zoom · Wheel: tree-time zoom`;
+      frame = doc.createElement('iframe');
+      frame.id = FRAME_ID;
+      frame.title = 'Interactive Lorax ancestral recombination graph track';
+      frame.src = '/lorax/index.html';
+      frame.style.cssText = 'display:block;width:100%;height:360px;border:0;background:white';
+      cell.append(header, frame);
+      row.append(cell);
+    }
+    const ruler = table.querySelector('#tr_ruler');
+    const parent = ruler?.parentElement || table.tBodies[0] || table;
+    const before = ruler ? ruler.nextElementSibling : parent.firstElementChild;
+    if (before !== row) {
+      if (row.parentElement === parent && parent.moveBefore) parent.moveBefore(row, before);
+      else parent.insertBefore(row, before);
+    }
+  }
+
+  function wrap(object, key, after) {
+    const original = object?.[key];
+    if (typeof original !== 'function') return;
+    function wrapped(...args) {
+      const result = original.apply(this, args);
+      after(...args);
+      return result;
+    }
+    object[key] = wrapped;
+    cleanup.push(() => { if (object[key] === wrapped) object[key] = original; });
+  }
+
+  function onMessage(event) {
+    if (event.origin !== win.location.origin || event.source !== frame?.contentWindow) return;
+    if (isMessage(event.data, 'ready')) {
+      ready = true;
+      sendLocus(true);
+    } else if (isMessage(event.data, 'navigate') && event.data.revision === revision) {
+      navigate(event.data.locus);
+    }
+  }
+
+  const compatible = win.genomePos?.get && win.genomePos?.set && win.getDb
+    && win.imageV2?.afterReload && win.imageV2?.navigateInPlace && win.dragReorder?.sort;
+  if (!compatible) {
+    const alert = doc.createElement('p');
+    alert.textContent = 'Lorax could not attach: this UCSC version lacks the required navigation hooks.';
+    doc.getElementById('imgTbl')?.before(alert);
+    return { destroy() {}, getState: () => ({ compatible: false }) };
+  }
+
+  wrap(win.genomePos, 'set', () => { if (!busy) schedule(); });
+  wrap(win.imageV2, 'afterReload', () => schedule(0));
+  wrap(win.imageV2, 'afterImgChange', () => schedule(0));
+  wrap(win.imageV2, 'navigateInPlace', () => {
+    // A new UCSC action wins over queued Lorax gestures.
+    if (!issuingLorax) pending = null;
+  });
+
+  // UCSC's sorter appends every row, which reloads even an unchanged iframe.
+  // Keep the embedded row connected and move only native rows around it.
+  if (win.dragReorder?.sort) {
+    const original = win.dragReorder.sort;
+    function sortWithLorax(table) {
+      const element = table?.nodeType ? table : table?.[0];
+      const row = doc.getElementById(ROW_ID);
+      if (!row || !element?.contains(row)) return original.apply(this, arguments);
+      const body = row.parentElement;
+      const ordered = Array.from(body.rows).filter(item => item !== row)
+        .sort((a, b) => Number(a.getAttribute('abbr')) - Number(b.getAttribute('abbr')));
+      const rulerIndex = ordered.findIndex(item => item.id === 'tr_ruler');
+      ordered.splice(rulerIndex + 1, 0, row);
+      let next = null;
+      for (const item of ordered.reverse()) {
+        if (item !== row && item.nextSibling !== next) body.insertBefore(item, next);
+        next = item;
+      }
+      return true;
+    }
+    win.dragReorder.sort = sortWithLorax;
+    cleanup.push(() => { if (win.dragReorder.sort === sortWithLorax) win.dragReorder.sort = original; });
+  }
+
+  const jq = win.jQuery;
+  if (jq) {
+    const isTrackRequest = (settings) => /(?:^|\/)hgTracks(?:\?|$)/.test(settings.url)
+      && String(settings.data || settings.url).includes('hgt.trackImgOnly');
+    const onSend = (_event, _xhr, settings) => {
+      if (!isTrackRequest(settings)) return;
+      activeRequests.add(_xhr);
+      if (!issuingLorax) pending = null;
+      busy = true;
+    };
+    const onComplete = (_event, xhr, settings) => {
+      if (!isTrackRequest(settings)) return;
+      activeRequests.delete(xhr);
+      const failed = xhr.status < 200 || xhr.status >= 400;
+      if (failed) pending = null;
+      if (!activeRequests.size) finishRequest(failed);
+    };
+    jq(doc).on('ajaxSend.lorax', onSend).on('ajaxComplete.lorax', onComplete);
+    cleanup.push(() => jq(doc).off('.lorax'));
+  }
+
+  const onDown = (event) => { if (event.target.closest?.('#imgTbl')) hostDragging = true; };
+  const onUp = () => { hostDragging = false; schedule(0); };
+  for (const [target, type, handler] of [[win, 'message', onMessage], [doc, 'mousedown', onDown], [doc, 'mouseup', onUp], [win, 'pageshow', onUp]]) {
+    target.addEventListener(type, handler);
+    cleanup.push(() => target.removeEventListener(type, handler));
+  }
+  const observer = new win.MutationObserver(() => schedule(0));
+  observer.observe(doc.getElementById('imgTbl').parentElement, { childList: true, subtree: true });
+  cleanup.push(() => observer.disconnect());
+  const resize = new win.ResizeObserver(() => schedule(0));
+  resize.observe(doc.getElementById('imgTbl'));
+  cleanup.push(() => resize.disconnect());
+  ensureRow();
+
+  return {
+    getState: () => ({ compatible: true, enabled, ready, revision, busy, locus: locus(), geometry: geometry() }),
+    destroy() {
+      destroyed = true;
+      win.clearTimeout(timer);
+      win.clearTimeout(requestTimer);
+      cleanup.reverse().forEach(fn => fn());
+      doc.getElementById(ROW_ID)?.remove();
+      doc.getElementById(CONTROL_ID)?.remove();
+    },
+  };
+}

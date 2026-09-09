@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
+import { installBridge } from './bridge.js';
+import { message } from './protocol.js';
+
+describe('UCSC adapter lifecycle and synchronization', () => {
+  let bridge, position, ajaxHandlers, posted, navigateSpy;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const storage = new Map();
+    vi.stubGlobal('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) });
+    position = dataset.initialPosition;
+    document.body.innerHTML = '<div><table id="imgTbl"><tbody><tr id="tr_ruler" class="imgOrd"><td></td><td></td><td id="td_data_ruler" class="tdData"><div class="sliceDiv"></div></td></tr><tr id="tr_gene" class="imgOrd"><td>Gene</td></tr></tbody></table></div>';
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      return this.classList.contains('sliceDiv') ? { left: 180, width: 840 } : { left: 20, width: 1000 };
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    window.hgTracks = { windows: [{}], virtModeType: 'default' };
+    window.getDb = () => 'hg19';
+    window.genomePos = { get: () => position, set: value => { position = value; } };
+    ajaxHandlers = {};
+    const jq = { on: (name, handler) => { ajaxHandlers[name] = handler; return jq; }, off() {} };
+    window.jQuery = () => jq;
+    navigateSpy = vi.fn();
+    window.imageV2 = { inPlaceUpdate: true, afterReload: vi.fn(), afterImgChange: vi.fn(), navigateInPlace: navigateSpy };
+    window.dragReorder = { sort: vi.fn() };
+    bridge = installBridge(window, dataset);
+    const frame = document.getElementById('lorax-track-frame');
+    posted = vi.spyOn(frame.contentWindow, 'postMessage');
+    receive(message('ready'));
+  });
+  afterEach(() => {
+    bridge?.destroy();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete window.jQuery;
+  });
+  function receive(data, origin = window.location.origin, source = document.getElementById('lorax-track-frame').contentWindow) {
+    window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+  }
+  function request(start) {
+    receive(message('navigate', { revision: bridge.getState().revision, locus: { assembly: 'hg19', chrom: 'chr2', start, end: start + 1000 } }));
+  }
+  it('measures the clipped portal and retains one row through repeated reloads', () => {
+    expect(bridge.getState().geometry).toEqual({ left: 160, dataWidth: 840, width: 1000 });
+    const originalFrame = document.getElementById('lorax-track-frame');
+    for (let i = 0; i < 5; i++) { window.imageV2.afterReload(); vi.advanceTimersByTime(1); }
+    expect(document.querySelectorAll('#lorax-track-row')).toHaveLength(1);
+    expect(document.getElementById('lorax-track-frame')).toBe(originalFrame);
+    expect(posted).toHaveBeenCalledTimes(1);
+  });
+  it('observes buffered pans with no server request and sends no echo', () => {
+    window.genomePos.set('chr2:136600001-136610000');
+    vi.advanceTimersByTime(250);
+    expect(posted.mock.lastCall[0].locus.start).toBe(136600000);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    receive(message('navigate', { locus: bridge.getState().locus, revision: bridge.getState().revision }));
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+  it('sorts native tracks without removing or reinserting the iframe row', () => {
+    const row = document.getElementById('lorax-track-row');
+    const body = row.parentElement;
+    const table = document.getElementById('imgTbl');
+    const moved = vi.spyOn(body, 'insertBefore');
+    const extra = document.createElement('tr');
+    extra.id = 'tr_extra';
+    extra.setAttribute('abbr', '1');
+    document.getElementById('tr_gene').setAttribute('abbr', '2');
+    body.append(extra);
+    window.dragReorder.sort([table]);
+    expect(Array.from(body.rows, item => item.id)).toEqual(['tr_ruler', 'lorax-track-row', 'tr_extra', 'tr_gene']);
+    expect(moved.mock.calls.every(([item]) => item !== row)).toBe(true);
+  });
+  it('rejects foreign windows, origins, and stale revisions', () => {
+    const data = message('navigate', { revision: bridge.getState().revision, locus: { assembly: 'hg19', chrom: 'chr2', start: 136610000, end: 136620000 } });
+    receive(data, 'https://example.org');
+    receive(data, window.location.origin, window);
+    receive({ ...data, revision: -1 });
+    expect(navigateSpy).not.toHaveBeenCalled();
+  });
+  it('serializes requests and retains only the latest pending Lorax gesture', () => {
+    request(136610000);
+    request(136620000);
+    request(136630000);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    position = 'chr2:136610001-136611000';
+    ajaxHandlers['ajaxComplete.lorax'](null, { status: 200 }, { url: '/cgi-bin/hgTracks', data: 'hgt.trackImgOnly=1' });
+    expect(navigateSpy).toHaveBeenCalledTimes(2);
+    expect(navigateSpy.mock.lastCall[0]).toContain('136630001');
+  });
+  it('does not send queued gestures after a failed UCSC request', () => {
+    request(136610000);
+    request(136620000);
+    ajaxHandlers['ajaxComplete.lorax'](null, { status: 500 }, { url: '/cgi-bin/hgTracks', data: 'hgt.trackImgOnly=1' });
+    expect(bridge.getState().busy).toBe(false);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('lorax-host-status').textContent).toContain('failed');
+  });
+  it('waits for overlapping native track requests before sending a queued gesture', () => {
+    const settings = { url: '/cgi-bin/hgTracks', data: 'hgt.trackImgOnly=1' };
+    const first = { status: 200 }, second = { status: 200 };
+    ajaxHandlers['ajaxSend.lorax'](null, first, settings);
+    ajaxHandlers['ajaxSend.lorax'](null, second, settings);
+    request(136610000);
+    ajaxHandlers['ajaxComplete.lorax'](null, first, settings);
+    expect(bridge.getState().busy).toBe(true);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    ajaxHandlers['ajaxComplete.lorax'](null, second, settings);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+  });
+  it('unmounts the iframe when hidden and creates only one on restoring it', () => {
+    const toggle = document.getElementById('lorax-track-toggle');
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change'));
+    expect(document.getElementById('lorax-track-frame')).toBeNull();
+    expect(localStorage.getItem('lorax.ucsc.visible')).toBe('false');
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change'));
+    expect(document.querySelectorAll('#lorax-track-frame')).toHaveLength(1);
+  });
+});

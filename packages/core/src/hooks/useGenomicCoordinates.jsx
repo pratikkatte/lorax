@@ -22,6 +22,7 @@ import { genomicToWorld, worldToGenomic, clampGenomicCoords } from '../utils/gen
  * @param {number} params.genomeLength - Total genome length in base pairs
  * @param {[number, number]} params.tsconfigValue - Backend's initial_position [startBp, endBp]
  * @param {boolean} params.enabled - Whether coordinate management is enabled
+ * @param {boolean} params.urlSyncEnabled - Read/write browser URL (default: true); coordinates still work when false
  * @param {boolean} params.isInteracting - Whether viewport interaction is active
  * @param {number} params.interactionDebounceMs - Debounce while interacting (default: 80)
  * @param {number} params.idleDebounceMs - Debounce while idle (default: 300)
@@ -34,6 +35,7 @@ export function useGenomicCoordinates({
   genomeLength,
   tsconfigValue,
   enabled = true,
+  urlSyncEnabled = true,
   isInteracting = false,
   interactionDebounceMs = 80,
   idleDebounceMs = 300
@@ -66,7 +68,7 @@ export function useGenomicCoordinates({
     if (!globalBpPerUnit || !deckWidth) return; // Wait for required values
 
     // Try URL params first
-    const urlCoords = getGenomicCoordsFromURL();
+    const urlCoords = urlSyncEnabled ? getGenomicCoordsFromURL() : null;
 
     let initialCoords = null;
 
@@ -98,7 +100,7 @@ export function useGenomicCoordinates({
     isInitialized.current = true;
     // Intentionally not including viewState - we only want to run this once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, globalBpPerUnit, deckWidth, genomeLength, tsconfigValue]);
+  }, [enabled, urlSyncEnabled, globalBpPerUnit, deckWidth, genomeLength, tsconfigValue]);
 
   // =========================================================================
   // ViewState → Genomic Sync Effect (debounced)
@@ -132,7 +134,7 @@ export function useGenomicCoordinates({
         });
 
         // Update URL
-        setGenomicCoordsInURL(clamped);
+        if (urlSyncEnabled) setGenomicCoordsInURL(clamped);
       }
     }, debounceMs);
 
@@ -142,7 +144,7 @@ export function useGenomicCoordinates({
         clearTimeout(debounceTimer.current);
       }
     };
-  }, [enabled, viewState, deckWidth, globalBpPerUnit, genomeLength, debounceMs]);
+  }, [enabled, urlSyncEnabled, viewState, deckWidth, globalBpPerUnit, genomeLength, debounceMs]);
 
   // =========================================================================
   // Programmatic Setter
@@ -159,7 +161,7 @@ export function useGenomicCoordinates({
     setGenomicCoordsState(clamped);
 
     // Update URL immediately (no debounce for user action)
-    setGenomicCoordsInURL(clamped);
+    if (urlSyncEnabled) setGenomicCoordsInURL(clamped);
 
     // Return viewState for parent to apply
     return genomicToWorld(
@@ -169,7 +171,7 @@ export function useGenomicCoordinates({
       viewState?.target?.[1] ?? 0,
       viewState?.zoom?.[1] ?? 8
     );
-  }, [enabled, deckWidth, globalBpPerUnit, genomeLength, viewState]);
+  }, [enabled, urlSyncEnabled, deckWidth, globalBpPerUnit, genomeLength, viewState]);
 
   // =========================================================================
   // Bound utility functions for external use

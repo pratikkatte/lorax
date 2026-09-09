@@ -28,7 +28,8 @@ export function useDeckViews({
   globalBpPerUnit = null,
   genomeLength = null,
   tsconfigValue = null,
-  isInteracting = false
+  isInteracting = false,
+  urlSyncEnabled = true
 }) {
   const [decksize, setDecksize] = useState(null);
   const [xzoom, setXzoom] = useState(INITIAL_VIEW_STATE.ortho.zoom[0]);
@@ -100,7 +101,8 @@ export function useDeckViews({
     genomeLength,
     tsconfigValue,
     enabled: coordsEnabled,
-    isInteracting
+    isInteracting,
+    urlSyncEnabled
   });
 
   // Apply initial viewState from URL/tsconfig (once)

@@ -1,0 +1,10 @@
+{
+  "id": "demo-hg19-chr2",
+  "label": "Lorax — synthetic demo ARG",
+  "assembly": "hg19",
+  "chrom": "chr2",
+  "filePath": "/data/demo.trees",
+  "offset": 136000000,
+  "length": 1000000,
+  "initialPosition": "chr2:136597196-136634013"
+}

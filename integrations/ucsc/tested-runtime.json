@@ -1,0 +1,54 @@
+{
+  "testedAt": "2026-09-09T22:47:23Z",
+  "branch": "codex/ucsc-lorax-track-mvp",
+  "installerRevision": "595531f894a27e59e18b32436f6cb932fa4374a0",
+  "cgiVersion": "502",
+  "host": "macOS arm64 with Docker Desktop",
+  "nodeVersion": "25.2.1",
+  "browser": "Playwright Chromium 151.0.7922.34",
+  "images": [
+    {
+      "image": "lorax-ucsc:local",
+      "id": "sha256:3bd7ee51fef54116d8b60af13cc4fcfe54fcc94b3e8f3a75d5a6a66b2f8cc453",
+      "platform": "linux/amd64"
+    },
+    {
+      "image": "lorax-ucsc-backend:local",
+      "id": "sha256:a253cd973654efbd1c283fbbb01e1ecf2c2bcddd0f5cea3f2846e51d53f03912",
+      "platform": "linux/arm64"
+    }
+  ],
+  "checksums": {
+    "/usr/local/apache/cgi-bin/hgTracks": "300380ddb63eb544df0cb27551d13fe18fe8b4a5dab255e8e5e09f9f507387bf",
+    "/usr/local/apache/htdocs/js/hgTracks.js": "01ccf58b8770cc8e3ef87ef599b47e8d3dd9f0a65c23f42c14d6a766046588b3",
+    "/usr/local/apache/htdocs/js/jquery.imgareaselect.js": "f19d0253c62ac3a501591c7d79e225bbd9463b6cc6f7d500542fe708a80a093d",
+    "/usr/local/apache/htdocs/js/jquery.js": "fc9a93dd241f6b045cbff0481cf4e1901becd0e12fb45166a8f17f95823f0b1a",
+    "/usr/local/apache/htdocs/js/utils.js": "e545d121ea9d6b7c9247b47477682e78c28cf5020ef6791692ba9b27687bce0e"
+  },
+  "validation": {
+    "integrationUnitTests": 38,
+    "existingRegressionTests": 25,
+    "realUcscBrowserTests": 7,
+    "maximumAlignmentErrorCssPixels": 1,
+    "ucscRestartWithVolumes": "passed",
+    "existingBrowserSession": "chr20:30000001-30020000, Lorax enabled"
+  },
+  "dataset": {
+    "id": "1kg-hg19-chr20",
+    "assembly": "hg19",
+    "chrom": "chr20",
+    "filePath": "/data/1000Genomes/1kg_chr20.trees.tsz",
+    "sha256": "3cfff2974e98066b75cc2d87ce5f3807bf414cb2882f7db4a4dd8f04ca6e5dce",
+    "sourceAndStagedChecksumsMatch": true,
+    "sourceUnchanged": true,
+    "sampleCount": 5008,
+    "treeCount": 549517,
+    "length": 63025522,
+    "chromosomeLength": 63025520,
+    "offset": -1,
+    "initialPosition": "chr20:30000001-30020000",
+    "initialFileInterval": [30000001, 30020001],
+    "screenshot": "artifacts/lorax-ucsc-1kg-hg19-chr20.png"
+  },
+  "note": "Image IDs identify locally built images, not a public registry release. Current upstream release downloads may change on a fresh build. See README for preserving the exact images."
+}

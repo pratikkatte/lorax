@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import { useLoraxConnection } from '../hooks/useLoraxConnection.jsx';
 import { useLoraxConfig } from '../hooks/useLoraxConfig.jsx';
 import { useMetadataFilter } from '../hooks/useMetadataFilter.jsx';
 import { createRpcWorker } from '../rpc/createRpcWorker.js';
-import { clearGenomicCoordsFromURL } from '../utils/urlSync.js';
 
 export const LoraxContext = createContext(null);
 
@@ -41,12 +40,6 @@ export function LoraxProvider({
   sessionOverride = null,
 }) {
   const connection = useLoraxConnection({ apiBase, isProd, setGettingDetails, sessionOverride });
-
-  useEffect(() => {
-    if (!urlSyncEnabled) {
-      clearGenomicCoordsFromURL();
-    }
-  }, [urlSyncEnabled]);
 
   // Build an RPC-backed worker when a JBrowse rpcManager+session are supplied.
   // When the caller wants to disable inline workers but has not provided an
