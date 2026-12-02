@@ -1,0 +1,9 @@
+services:
+  lorax:
+    volumes:
+      - type: bind
+        source: ${LORAX_1KG_DIR:-${HOME}/.lorax/projects/1000Genomes}
+        target: /data/1000Genomes
+        read_only: true
+        bind:
+          create_host_path: false

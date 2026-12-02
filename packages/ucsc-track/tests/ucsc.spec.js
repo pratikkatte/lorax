@@ -177,6 +177,7 @@ test('renders real genealogies, aligns interval boundaries, and survives resize'
   await expect(page.locator('#lorax-track-row')).toContainText(dataset.label);
   if (dataset.id === '1kg-hg19-chr20') {
     const state = await frame.evaluate(() => window.loraxTrack.getState());
+    if (process.env.LORAX_EXPECT_CSR) expect(state.artifactFormat).toBe('lorax-csr-v4');
     expect(state.datasetId).toBe(dataset.id);
     expect(state.sampleCount).toBe(5008);
     expect(state.totalTreeCount).toBe(549517);

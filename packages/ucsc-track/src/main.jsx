@@ -145,6 +145,7 @@ function Track({ packet }) {
         const viewport = deck?.getDeck()?.getViewports()?.find(view => view.id === 'ortho');
         return {
           loaded, connected: isConnected, treeLoading, treeCount, error, reason,
+          artifactFormat: tsconfig?.artifact_format ?? null,
           datasetId: dataset.id, sampleCount: tsconfig?.num_samples, totalTreeCount: tsconfig?.num_trees,
           intervalBoundaries: Array.from(deck?.localBins?.values() || []).flatMap(bin => [bin.s, bin.e]).filter(Number.isFinite),
           nodeCount: deck?.treeData?.node_id?.length || 0,

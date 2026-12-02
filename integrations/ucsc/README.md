@@ -45,6 +45,26 @@ Do not use `docker compose down -v` unless you intend to discard local UCSC
 sessions/caches. Only the UCSC web port is published, bound to loopback. The Lorax
 backend is reachable through `/api/` on that same origin.
 
+## Automatic CSR loading
+
+Normal startup (`dev.sh up`) enables CSR discovery. Place the artifact directory
+beside the staged source as `<filename>.artifact/`. For 1000 Genomes, the launcher
+also checks `${LORAX_1KG_DIR:-$HOME/.lorax/projects/1000Genomes}` for the matching
+pair. A valid artifact supplies the genealogies. If it is absent or the backend
+rejects it, Lorax opens the tree-sequence source. Keep the source available for
+validation and fallback.
+
+## Test chromosome 20 with the CSR v4 artifact
+
+With the chr20 preset active, run `./integrations/ucsc/dev.sh test-csr`. This builds
+the current backend and uses the same dataset selection as normal startup. Set `LORAX_1KG_DIR` if the project lives outside
+`~/.lorax/projects/1000Genomes`. The local resolver checks the source file’s
+size and timestamp against the adjacent artifact manifest.
+
+The Playwright check opens hgTracks and requires both rendered genealogies and
+the backend-reported `lorax-csr-v4` format. Falling back to the source fails
+the test. The CSR setup stays running for interactive use.
+
 ## Stage the chromosome 20 file
 
 The compressed ARG is local data and is not committed to Git. This machine has
