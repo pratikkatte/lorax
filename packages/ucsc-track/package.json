@@ -16,13 +16,16 @@
     "@deck.gl/extensions": "^9.0.0",
     "@math.gl/core": "^4.0.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.12.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.1.1",
     "vite": "^7.2.4",
     "vitest": "^2.1.9",
     "jsdom": "^25.0.1",
-    "@testing-library/react": "^16.2.0"
+    "@testing-library/react": "^16.2.0",
+    "@tailwindcss/vite": "^4.1.18",
+    "tailwindcss": "^4.1.18"
   }
 }

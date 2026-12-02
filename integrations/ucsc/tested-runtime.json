@@ -1,5 +1,5 @@
 {
-  "testedAt": "2026-09-09T22:47:23Z",
+  "testedAt": "2026-09-10T06:57:25.178707+00:00",
   "branch": "codex/ucsc-lorax-track-mvp",
   "installerRevision": "595531f894a27e59e18b32436f6cb932fa4374a0",
   "cgiVersion": "502",
@@ -26,12 +26,15 @@
     "/usr/local/apache/htdocs/js/utils.js": "e545d121ea9d6b7c9247b47477682e78c28cf5020ef6791692ba9b27687bce0e"
   },
   "validation": {
-    "integrationUnitTests": 38,
-    "existingRegressionTests": 25,
-    "realUcscBrowserTests": 7,
+    "integrationUnitTests": 51,
+    "existingRegressionTests": 56,
+    "realUcscBrowserTests": 11,
     "maximumAlignmentErrorCssPixels": 1,
     "ucscRestartWithVolumes": "passed",
-    "existingBrowserSession": "chr20:30000001-30020000, Lorax enabled"
+    "existingBrowserSession": "chr20:30047128-30048477, Lorax enabled",
+    "coreMetadataRenderingTests": 14,
+    "totalTests": 132,
+    "narrowBrowserWidthCssPixels": 520
   },
   "dataset": {
     "id": "1kg-hg19-chr20",
@@ -47,8 +50,31 @@
     "chromosomeLength": 63025520,
     "offset": -1,
     "initialPosition": "chr20:30000001-30020000",
-    "initialFileInterval": [30000001, 30020001],
-    "screenshot": "artifacts/lorax-ucsc-1kg-hg19-chr20.png"
+    "initialFileInterval": [
+      30000001,
+      30020001
+    ],
+    "screenshot": "artifacts/lorax-ucsc-1kg-hg19-chr20.png",
+    "defaultColorBy": "name"
   },
-  "note": "Image IDs identify locally built images, not a public registry release. Current upstream release downloads may change on a fresh build. See README for preserving the exact images."
+  "note": "Image IDs identify locally built images, not a public registry release. Current upstream release downloads may change on a fresh build. See README for preserving the exact images.",
+  "frontend": {
+    "sourceBaseCommit": "c52a1aa",
+    "checksums": {
+      "assets/index-BiUGkMy0.js": "7e4b71c6c48e396ddd7ebd640a2ba4995cf6e8fceee30164987aa01f63b0ca92",
+      "assets/index-r9_mntjT.css": "094bd1bd6bf180ed8c9ee3aa22c972d537d9aae3c4066095b6b65aec8183415d",
+      "assets/intervalWorker-Cpwk2SRX.js": "a9fab458fb87000d2b7d828c8b10ca6d4d4ce8139065b4991fd254313a0f5553",
+      "assets/localDataWorker-Ch2_1V9S.js": "e82c9f5e699549e7ae97635974e34eb73b65c2e962652a3a093c60cfc595d34c",
+      "assets/renderDataWorker-C1I85RQv.js": "d019906fcac1e2d7b4372b1535deee9817e4cdbb3d3ff5cf6a9b34fabfa435dc",
+      "index.html": "31bf4fe5d3adaa700054ea78c28aec27ed5e37ccbb0b0be9baf464f4a5c08c68",
+      "ucsc-bridge.js": "bd39ab4caad5f47f27acd23a43f0e7290a82a938b3c253f20b02913574ee0dc6"
+    },
+    "iframeHeightCssPixels": 360,
+    "toolbarHeightCssPixels": 36,
+    "descendantsInitiallyEnabled": true,
+    "screenshots": [
+      "artifacts/lorax-ucsc-interactions-details.png",
+      "artifacts/lorax-ucsc-interactions-tree-zoom.png"
+    ]
+  }
 }

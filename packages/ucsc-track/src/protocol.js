@@ -42,6 +42,7 @@ export function validateDataset(dataset) {
   if (!dataset || typeof dataset.id !== 'string' || typeof dataset.label !== 'string'
     || typeof dataset.assembly !== 'string' || typeof dataset.chrom !== 'string'
     || typeof dataset.filePath !== 'string' || !dataset.filePath.startsWith('/data/')
+    || dataset.defaultColorBy !== undefined && (typeof dataset.defaultColorBy !== 'string' || !dataset.defaultColorBy.trim())
     || !Number.isSafeInteger(dataset.offset)
     || !Number.isSafeInteger(dataset.length) || dataset.length < 1
     || dataset.chromosomeLength !== undefined && (!Number.isSafeInteger(dataset.chromosomeLength) || dataset.chromosomeLength < 1)
@@ -85,6 +86,16 @@ export function validGeometry(value) {
   return value && [value.width, value.left, value.dataWidth].every(Number.isFinite)
     && value.width > 0 && value.left >= 0 && value.dataWidth > 0
     && value.left + value.dataWidth <= value.width + 1;
+}
+
+// A clicked tree is an exact interval: intersect it, rather than shifting it
+// as we do for a camera gesture at a coverage boundary.
+export function treeIntervalToLocus(coords, dataset) {
+  if (!Array.isArray(coords) || coords.length !== 2 || !coords.every(Number.isFinite) || coords[1] <= coords[0]) return null;
+  const [minimum, maximum] = datasetCoverage(dataset);
+  const start = Math.max(minimum, Math.floor(coords[0] + dataset.offset));
+  const end = Math.min(maximum, Math.ceil(coords[1] + dataset.offset));
+  return end > start ? { assembly: dataset.assembly, chrom: dataset.chrom, start, end } : null;
 }
 
 export function viewConfigForGeometry({ width, left, dataWidth }) {

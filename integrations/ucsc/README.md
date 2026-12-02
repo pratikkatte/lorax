@@ -98,6 +98,33 @@ is absent. Switching back uses the chromosome 20 preset command above.
   axis pans time. These gestures do not change UCSC's genomic position.
 - Use **Show Lorax** above the track table to hide/reopen the viewer. Hiding it
   removes the iframe and its workers/connection; visibility persists locally.
+- **Color by** selects a metadata field, grouped by individual, node, or population
+  source. Chromosome 20 starts with **Population** (`name`); **Super Population**
+  is also available. All samples start enabled. **Legend** explains the colors;
+  missing annotations retain neutral tip colors. Coloring applies to sample tips,
+  not inferred ancestral population assignments.
+- **Search & Filter** opens the website’s metadata panel. Choose a field, search its
+  values, and enable or remove groups. Search tags and lineage highlights apply
+  to the visible trees. Closing the panel preserves the current filters.
+- Hover an edge for its parent/child IDs and times, matching edges in other visible
+  trees, and descendant highlights. **Highlight descendants** starts enabled.
+  Click an edge to pin that ancestry and open tree/edge details. Pins survive
+  navigation within the dataset; **Clear selection** removes them and closes details.
+- Hover a leaf for its node ID, time, and selected metadata value. Click it for
+  node, individual, population, and tree details. Hovering uses local data; clicks
+  fetch comprehensive details through the existing backend service.
+- Click the blue background behind a tree to zoom both browsers to its interval.
+  Tree-time zoom/pan is preserved. The first/last tree is clipped to chromosome
+  coverage, excluding file padding without shifting the interval.
+
+The compact controls occupy 36 pixels of the existing 360-pixel iframe; the
+remaining height is the canvas. Legend and details popovers are scrollable,
+constrained to the visible iframe area, and do not change genomic width. Use
+their close button or Escape to dismiss them; dismissal alone preserves a pin.
+The metadata field and descendant toggle are stored locally per dataset across
+refresh/hide/show. Pins, hover state, and open inspectors reset when the iframe is
+recreated or the backend reconnects. Details failures offer Retry; superseded,
+dismissed, or disconnected requests cannot replace the current inspector.
 
 UCSC's ruler supplies absolute chromosome coordinates. Lorax's own coordinate
 labels are disabled; its time axis occupies UCSC's label gutter. Genealogy
@@ -112,7 +139,7 @@ demonstrates software integration; it is not inferred human ancestry at MCM6.
 1. Put an assembly-matched `.trees` or `.trees.tsz` file in `integrations/ucsc/data/`.
 2. Edit `dataset.json`: set `id`, `label`, `assembly`, `chrom`, `filePath`
    (`/data/your-file.trees` inside the backend), `offset`, `length`, optional
-   `chromosomeLength`, and
+   `chromosomeLength`, optional `defaultColorBy` (a metadata field key), and
    `initialPosition` (UCSC's one-based display syntax).
 3. Run `dev.sh up` again and open its printed URL. Existing ARG files are never
    overwritten by the fixture generator.
@@ -126,6 +153,8 @@ coordinate conventions such as the chromosome 20 file above. `chromosomeLength`,
 when provided, caps navigation at the reference's end; all datasets are also
 clipped at chromosome coordinate zero. Configurations without any valid overlap
 are rejected. Existing presets without `chromosomeLength` retain their coverage.
+For coloring, a saved field that exists in the current dataset takes precedence
+over `defaultColorBy`, then Lorax's existing dataset/default-key behavior applies.
 
 For the demo, chromosome coverage is `[136000000, 137000000)` and local coverage
 is `[0, 1000000)`. Display `chr2:136597196-136634013` therefore maps to local
@@ -154,6 +183,10 @@ sides check origin and sender window. The bridge rejects unsupported loci and
 stale revisions, suppresses echoes, and coalesces pending Lorax navigation while
 UCSC is loading. `window.loraxUcsc.getState()` and the iframe's
 `window.loraxTrack.getState()` expose read-only diagnostics for debugging/tests.
+The iframe also exposes `getInteractionTargets()` with projected, rendered tip,
+edge, and polygon locations for real WebGL picking tests. The core viewer ref's
+`clearInteractionHighlights()` clears ancestry selection and transient picking
+highlights without changing either camera or fetching a new tree layout.
 
 ## Boundaries and reproducibility
 
@@ -163,6 +196,8 @@ UCSC is loading. `window.loraxUcsc.getState()` and the iframe's
   never stretched to fill the viewport.
 - Local row reordering, UCSC image exports, native track settings, and public
   UCSC deployment are not supported by this prototype.
+- The embed includes its own small interaction UI. It does not embed JBrowse or
+  the standalone site's full settings, comparison, or export toolbar.
 - Internet access is required: builds use HTTPS/HTTP and rsync (port 873);
   on-demand annotations use UCSC's public MySQL service (port 3306) and HTTP(S).
   The setup is local but is not an offline mirror.
@@ -206,8 +241,19 @@ in-app UCSC session was opened at the selected chromosome 20 interval with the
 Lorax row enabled. A capture is saved at
 `artifacts/lorax-ucsc-1kg-hg19-chr20.png`.
 
+The interaction expansion, also tested on September 9, 2026, passes **51 integration
+unit tests, 56 standalone UI/navigation/picking tests, 14 core metadata/rendering
+tests, and 11 real-UCSC browser tests** (132 total). The browser tests verify actual
+WebGL colors/picking, legend agreement, ancestry pinning/clearing, comprehensive
+leaf details, and one UCSC navigation per blue-background click. They also check
+popover wheel isolation, persisted choices, 360-pixel iframe height, alignment
+within one CSS pixel with popovers open before/after resizing, and controls in a
+520-pixel browser that clips UCSC's wider track image. Sample details and a clicked
+tree are captured in `artifacts/lorax-ucsc-interactions-details.png` and
+`artifacts/lorax-ucsc-interactions-tree-zoom.png`.
+
 [tested-runtime.json](tested-runtime.json) records the tested image IDs,
-platforms, CGI version, and checksums of the CGI and the JavaScript dependencies
+platforms, CGI version, the frontend build, and checksums of the CGI and the JavaScript dependencies
 used by the adapter. Fresh launch records, full JavaScript checksums, screenshots,
 and browser reports are stored in ignored `artifacts/`. Local-mode Lorax graph
 caches are in memory; reconnecting or restarting regenerates them from the ARG.

@@ -35,6 +35,141 @@ test.beforeEach(async ({ page }) => {
   await synced(page, frame);
 });
 
+function countNavigation(page) {
+  let count = 0;
+  page.on('request', request => {
+    if (request.url().includes('/hgTracks?') && request.url().includes('hgt.trackImgOnly')) count++;
+  });
+  return () => count;
+}
+
+async function hoverTarget(page, frame, kind) {
+  const box = await page.locator('#lorax-track-frame').boundingBox();
+  const targets = await frame.evaluate(() => window.loraxTrack.getInteractionTargets());
+  const candidates = kind === 'edge' ? targets.edges.filter(edge => edge.matchingTrees > 1).sort((a, b) => a.y - b.y) : targets.tips;
+  expect(candidates.length).toBeGreaterThan(0);
+  for (const target of candidates.slice(0, 30)) {
+    await page.mouse.move(box.x + target.x, box.y + target.y);
+    try {
+      await expect(frame.getByRole('tooltip')).toContainText(kind === 'edge' ? 'Parent' : 'Sample tip', { timeout: 700 });
+      if (kind === 'edge' && !(await frame.evaluate(() => window.loraxTrack.getState().interactions.matchingEdgeCount))) continue;
+      return target;
+    } catch { /* Try another actual rendered target if a nearby edge won picking. */ }
+  }
+  throw new Error(`Could not pick a visible ${kind}`);
+}
+
+test('metadata colors match the legend; controls preserve navigation and survive reload', async ({ page }) => {
+  let frame = await viewer(page);
+  const navigations = countNavigation(page);
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.colorsReady)).toBe(true);
+  await expect(frame.getByRole('combobox', { name: 'Color by' })).toHaveValue(dataset.defaultColorBy || 'population');
+  if (dataset.id !== '1kg-hg19-chr20') return;
+  const state = await frame.evaluate(() => window.loraxTrack.getState());
+  const targets = await frame.evaluate(() => window.loraxTrack.getInteractionTargets());
+  expect(Object.keys(state.interactions.colors)).toContain('CHB');
+  expect(new Set(targets.tips.map(tip => tip.color.join(','))).size).toBeGreaterThan(1);
+  // Lorax applies its standard alpha=200 to tips; the palette stores alpha=255.
+  for (const tip of targets.tips) {
+    expect(Object.values(state.interactions.colors).map(color => color.slice(0, 3))).toContainEqual(tip.color.slice(0, 3));
+    expect(tip.color[3]).toBe(200);
+  }
+  await frame.getByRole('button', { name: 'Legend', exact: true }).click();
+  await expect(frame.getByRole('dialog')).toContainText('CHB');
+  for (const [value, color] of Object.entries(state.interactions.colors)) {
+    await expect(frame.locator('.color-legend li').filter({ hasText: new RegExp(`^${value}$`) }).locator('.color-swatch'))
+      .toHaveAttribute('data-color', color.join(','));
+  }
+  const before = await frame.evaluate(() => window.loraxTrack.getState().viewState);
+  const dialogBox = await frame.getByRole('dialog').boundingBox();
+  await page.mouse.move(dialogBox.x + 50, dialogBox.y + 80);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().viewState)).toEqual(before);
+  await frame.getByRole('button', { name: 'Close popover' }).press('Escape');
+  await expect(frame.getByRole('dialog')).toHaveCount(0);
+  await frame.getByRole('combobox', { name: 'Color by' }).selectOption('super_population');
+  await expect.poll(() => frame.evaluate(() => Object.keys(window.loraxTrack.getState().interactions.colors))).toContain('EAS');
+  await frame.getByRole('checkbox', { name: 'Highlight descendants' }).uncheck();
+  expect(navigations()).toBe(0);
+  await page.reload();
+  frame = await viewer(page);
+  await synced(page, frame);
+  await expect(frame.getByRole('combobox', { name: 'Color by' })).toHaveValue('super_population');
+  await expect(frame.getByRole('checkbox', { name: 'Highlight descendants' })).not.toBeChecked();
+  await page.locator('#lorax-track-toggle').uncheck();
+  await page.locator('#lorax-track-toggle').check();
+  frame = await viewer(page);
+  await synced(page, frame);
+  await expect(frame.getByRole('combobox', { name: 'Color by' })).toHaveValue('super_population');
+  await expect(frame.getByRole('checkbox', { name: 'Highlight descendants' })).not.toBeChecked();
+  await expect(page.locator('#lorax-track-frame')).toHaveCount(1);
+});
+
+test('edge and leaf picking show details and descendants without background navigation', async ({ page }) => {
+  const frame = await viewer(page);
+  const navigations = countNavigation(page);
+  await hoverTarget(page, frame, 'edge');
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.descendantEdgeCount)).toBeGreaterThan(0);
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.descendantTipCount)).toBeGreaterThan(0);
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.matchingEdgeCount)).toBeGreaterThan(0);
+  await page.mouse.down(); await page.mouse.up();
+  await expect(frame.getByRole('dialog')).toContainText('Tree / edge details');
+  await expect(frame.getByRole('dialog')).toContainText('chr20:');
+  await frame.getByRole('button', { name: 'Close popover' }).click();
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.pinnedEdge)).not.toBeNull();
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.descendantTipCount)).toBeGreaterThan(0);
+  await frame.getByRole('button', { name: 'Clear selection' }).click();
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.descendantEdgeCount)).toBe(0);
+  await hoverTarget(page, frame, 'tip');
+  await expect(frame.getByRole('tooltip')).toContainText('Population');
+  await page.mouse.down(); await page.mouse.up();
+  await expect(frame.getByRole('dialog')).toContainText('Sample details');
+  await expect(frame.getByRole('dialog')).toContainText('Individual');
+  await expect(frame.getByRole('dialog')).toContainText('Population');
+  await expect(frame.getByRole('dialog')).toContainText('unknown');
+  expect(navigations()).toBe(0);
+  await page.screenshot({ path: fileURLToPath(new URL('../../../integrations/ucsc/artifacts/lorax-ucsc-interactions-details.png', import.meta.url)) });
+});
+
+test('blue tree background clicks navigate exactly once and preserve tree-time controls', async ({ page }) => {
+  const frame = await viewer(page);
+  const navigations = countNavigation(page);
+  const before = await frame.evaluate(() => window.loraxTrack.getState().viewState);
+  const targets = await frame.evaluate(() => window.loraxTrack.getInteractionTargets());
+  const box = await page.locator('#lorax-track-frame').boundingBox();
+  const polygon = targets.polygons.find(p => p.vertices[0].x > 300 && p.vertices[3].x < box.width - 50);
+  expect(polygon).toBeDefined();
+  const x = (polygon.vertices[0].x + polygon.vertices[3].x) / 2;
+  const y = polygon.vertices[0].y + 5;
+  await page.mouse.click(box.x + x, box.y + y);
+  await expect.poll(navigations).toBe(1);
+  await synced(page, frame);
+  const state = await frame.evaluate(() => window.loraxTrack.getState());
+  expect(state.locus.start).toBe(polygon.interval[0] + dataset.offset);
+  expect(state.locus.end).toBe(polygon.interval[1] + dataset.offset);
+  expect(state.viewState.target[1]).toBeCloseTo(before.target[1], 5);
+  expect(state.viewState.zoom[1]).toBeCloseTo(before.zoom[1], 5);
+  expect(navigations()).toBe(1);
+  await page.screenshot({ path: fileURLToPath(new URL('../../../integrations/ucsc/artifacts/lorax-ucsc-interactions-tree-zoom.png', import.meta.url)) });
+});
+
+test('controls and popovers remain accessible when the browser clips a wide UCSC image', async ({ page }) => {
+  const frame = await viewer(page);
+  await page.setViewportSize({ width: 520, height: 1000 });
+  const toolbar = frame.getByRole('toolbar');
+  await expect.poll(async () => {
+    const bounds = await toolbar.boundingBox();
+    return bounds.x + bounds.width;
+  }).toBeLessThanOrEqual(520);
+  await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.colorsReady)).toBe(true);
+  await frame.getByRole('button', { name: 'Legend', exact: true }).click();
+  const popover = await frame.getByRole('dialog').boundingBox();
+  expect(popover.x + popover.width).toBeLessThanOrEqual(520);
+  await frame.getByRole('button', { name: 'Close popover' }).press('Escape');
+  await expect(frame.getByRole('dialog')).toHaveCount(0);
+  await synced(page, frame);
+});
+
 test('renders real genealogies, aligns interval boundaries, and survives resize', async ({ page }) => {
   let frame = await viewer(page);
   await expect(page.locator('#tr_knownGene')).toBeVisible();
@@ -56,6 +191,14 @@ test('renders real genealogies, aligns interval boundaries, and survives resize'
       frame = await viewer(page);
     }
     await synced(page, frame);
+    await expect.poll(() => frame.evaluate(() => window.loraxTrack.getState().interactions.colorsReady)).toBe(true);
+    await frame.getByRole('button', { name: 'Legend', exact: true }).click();
+    const frameBounds = await page.locator('#lorax-track-frame').boundingBox();
+    const popoverBounds = await frame.getByRole('dialog').boundingBox();
+    expect(frameBounds.height).toBe(360);
+    expect(popoverBounds.x).toBeGreaterThanOrEqual(frameBounds.x);
+    expect(popoverBounds.x + popoverBounds.width).toBeLessThanOrEqual(Math.min(width, frameBounds.x + frameBounds.width));
+    expect(popoverBounds.y + popoverBounds.height).toBeLessThanOrEqual(frameBounds.y + frameBounds.height);
     const host = await page.evaluate(() => window.loraxUcsc.getState());
     expect(host.geometry.width).toBeLessThanOrEqual(width);
     const track = await frame.evaluate(() => window.loraxTrack.getState());
@@ -64,6 +207,7 @@ test('renders real genealogies, aligns interval boundaries, and survives resize'
     const projected = await frame.evaluate(p => window.loraxTrack.projectPosition(p), boundary);
     const expected = host.geometry.left + (boundary + dataset.offset - host.locus.start) / (host.locus.end - host.locus.start) * host.geometry.dataWidth;
     expect(Math.abs(projected - expected)).toBeLessThanOrEqual(1);
+    await frame.getByRole('button', { name: 'Close popover' }).click();
   }
   await page.screenshot({ path: fileURLToPath(new URL(`../../../integrations/ucsc/artifacts/lorax-ucsc-${dataset.id}.png`, import.meta.url)) });
 });

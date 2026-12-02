@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LoraxProvider, LoraxDeckGL, useLorax, worldToGenomic } from '@lorax/core';
-import { message, isMessage, validGeometry, validateDataset, unsupportedReason, toLocal, fromLocal, sameLocus, viewConfigForGeometry, SETTLE_MS } from './protocol.js';
+import { message, isMessage, validGeometry, validateDataset, unsupportedReason, toLocal, fromLocal, sameLocus, treeIntervalToLocus, viewConfigForGeometry, SETTLE_MS } from './protocol.js';
+import { initialColorBy } from './interactionUtils.js';
+import { useTrackInteractions } from './useTrackInteractions.jsx';
+import { InteractionUI } from './InteractionUI.jsx';
+import { interactionDiagnostics, interactionTargets } from './diagnostics.js';
 import './style.css';
 
 class ViewerBoundary extends React.Component {
@@ -23,7 +27,11 @@ function Track({ packet }) {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const [treeLoading, setTreeLoading] = useState(true);
-  const [treeCount, setTreeCount] = useState(0);
+  const [visibleTrees, setVisibleTrees] = useState([]);
+  const [treeColors, setTreeColors] = useState({});
+  const [hoveredTreeIndex, setHoveredTreeIndex] = useState(null);
+  const polygonOptions = useMemo(() => ({ treeColors }), [treeColors]);
+  const treeCount = visibleTrees.length;
   const [sizeTick, setSizeTick] = useState(0);
   const gestureTimer = useRef(null);
   const appliedRevision = useRef(-1);
@@ -31,6 +39,7 @@ function Track({ packet }) {
   const dataset = packet.dataset;
   const reason = unsupportedReason(packet.locus, dataset);
   const config = useMemo(() => viewConfigForGeometry(packet.geometry), [packet.geometry]);
+  const interactions = useTrackInteractions({ deckRef, dataset, revision: packet.revision, enabled: loaded && !reason });
 
   useEffect(() => {
     if (!isConnected || !loraxSid) return;
@@ -46,7 +55,7 @@ function Track({ packet }) {
       if (cancelled) return;
       if (!result?.config) throw new Error('Lorax returned no dataset configuration.');
       if (result.config.genome_length !== dataset.length) throw new Error('Dataset length does not match the configured coordinate mapping.');
-      handleConfigUpdate(result.config, toLocal(latest.current.locus, dataset), dataset.id);
+      handleConfigUpdate({ ...result.config, default_color_by: initialColorBy(result.config, dataset) }, toLocal(latest.current.locus, dataset), dataset.id);
       setLoaded(true);
     }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
@@ -107,11 +116,25 @@ function Track({ packet }) {
       if (preserve) deck.setGenomicCoords(toLocal(preserve, latest.current.dataset));
     }
   }, [cameraLocus]);
-  const onVisibleTrees = useCallback(trees => setTreeCount(trees.length), []);
+
+
+  const onPolygonClick = useCallback(payload => {
+    const current = latest.current;
+    if (!loaded || unsupportedReason(current.locus, current.dataset) || appliedRevision.current !== current.revision) return;
+    const polygon = payload?.polygon || deckRef.current?.polygons?.find(item => item.treeIndex === payload?.treeIndex);
+    const target = treeIntervalToLocus([polygon?.intervalLeft, polygon?.intervalRight], current.dataset);
+    if (!target) return;
+    window.clearTimeout(gestureTimer.current);
+    deckRef.current?.setGenomicCoords(toLocal(target, current.dataset));
+    if (!sameLocus(target, current.locus)) {
+      window.parent.postMessage(message('navigate', { locus: target, revision: current.revision }), window.location.origin);
+    }
+  }, [loaded]);
 
   // Read-only diagnostics used by the local smoke test and version report.
   useEffect(() => {
     window.loraxTrack = {
+      getInteractionTargets: () => interactionTargets(deckRef.current),
       projectPosition: localPosition => {
         const viewport = deckRef.current?.getDeck()?.getViewports()?.find(view => view.id === 'genome-info');
         return viewport && Number.isFinite(localPosition) && globalBpPerUnit
@@ -129,26 +152,42 @@ function Track({ packet }) {
           geometry: packet.geometry,
           viewport: viewport ? { x: viewport.x, width: viewport.width } : null,
           viewState: deck?.getViewState()?.ortho,
+          interactions: {
+            colorBy: interactions.colorBy, colorsReady: interactions.colorsReady,
+            colors: interactions.metadataColors, descendants: interactions.descendants,
+            pinnedEdge: interactions.pinnedEdge, selection: interactions.selection,
+            ...interactionDiagnostics(deck),
+          },
         };
       },
     };
     return () => { delete window.loraxTrack; };
-  }, [loaded, isConnected, treeLoading, treeCount, error, reason, cameraLocus, packet, globalBpPerUnit, tsconfig, dataset.id]);
+  }, [loaded, isConnected, treeLoading, treeCount, error, reason, cameraLocus, packet, globalBpPerUnit, tsconfig, dataset.id, interactions]);
 
   if (reason) return <div className="notice" role="status">{reason}</div>;
   if (error) return <div className="notice" role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></div>;
   return <>
-    {loaded && <LoraxDeckGL
+    <InteractionUI state={interactions} enabled={loaded && isConnected}
+      filterProps={{ visibleTrees, treeColors, setTreeColors, hoveredTreeIndex, setHoveredTreeIndex }} />
+    {loaded && <div className="track-canvas" onPointerLeave={interactions.clearTooltip}><LoraxDeckGL
       ref={deckRef}
       viewConfig={config}
       onViewStateChange={onCameraChange}
       onResize={onResize}
       onTreeLoadingChange={onTreeLoading}
-      onVisibleTreesChange={onVisibleTrees}
+      onVisibleTreesChange={setVisibleTrees}
+      polygonOptions={polygonOptions}
+      hoveredTreeIndex={interactions.panel === 'filter' ? hoveredTreeIndex : null}
+      onTipHover={interactions.onTipHover}
+      onTipClick={interactions.onTipClick}
+      onEdgeHover={interactions.onEdgeHover}
+      onEdgeClick={interactions.onEdgeClick}
+      onPolygonClick={onPolygonClick}
+      highlightDescendantsOnHover={interactions.descendants}
       enableTimeAxisWheelPan
       showPolygons
       treeLayersEnabled
-    />}
+    /></div>}
     {(!isConnected || !loaded || treeLoading) && <div className="loading" role="status">
       {!isConnected ? 'Connecting to Lorax… If the backend is stopped, restart it; the track reconnects automatically.' : !loaded ? 'Loading ARG…' : 'Loading genealogies…'}
     </div>}
@@ -176,7 +215,7 @@ function App() {
   if (error) return <div className="notice" role="alert">{error}</div>;
   if (!packet) return <div className="notice">Waiting for the UCSC track display…</div>;
   return <ViewerBoundary key={packet.dataset.id}>
-    <LoraxProvider apiBase="/api" isProd enableConfig urlSyncEnabled={false}>
+    <LoraxProvider apiBase="/api" isProd enableConfig enableMetadataFilter urlSyncEnabled={false}>
       <Track packet={packet} />
     </LoraxProvider>
   </ViewerBoundary>;

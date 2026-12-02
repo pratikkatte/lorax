@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
 import chr20 from '../../../integrations/ucsc/datasets/1kg-hg19-chr20.json';
-import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, datasetCoverage } from './protocol.js';
+import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, datasetCoverage, treeIntervalToLocus } from './protocol.js';
 
 describe('UCSC coordinate boundary', () => {
   it('round-trips the screenshot interval without an off-by-one shift', () => {
@@ -41,6 +41,28 @@ describe('UCSC coordinate boundary', () => {
     expect(isMessage(message('ready'), 'ready')).toBe(true);
     expect(isMessage({ ...message('ready'), version: 2 }, 'ready')).toBe(false);
     expect(() => validateDataset({ ...dataset, filePath: 'https://example.org/data' })).toThrow();
+  });
+});
+
+describe('clicked tree intervals', () => {
+  it('keeps the exact tree boundaries in chromosome coordinates', () => {
+    expect(formatPosition(treeIntervalToLocus([30009545, 30010050], chr20))).toBe('chr20:30009545-30010049');
+    expect(toLocal(treeIntervalToLocus([5000, 10000], dataset), dataset)).toEqual([5000, 10000]);
+  });
+  it('clips padded ends without shifting or preserving padded width', () => {
+    expect(toLocal(treeIntervalToLocus([0, 10], chr20), chr20)).toEqual([1, 10]);
+    expect(toLocal(treeIntervalToLocus([63025510, 63025522], chr20), chr20)).toEqual([63025510, 63025521]);
+    expect(treeIntervalToLocus([0, 1], chr20)).toBeNull();
+    expect(treeIntervalToLocus([63025521, 63025522], chr20)).toBeNull();
+  });
+  it('handles a single base, fractional boundaries, and invalid input', () => {
+    expect(formatPosition(treeIntervalToLocus([1, 2], chr20))).toBe('chr20:1-1');
+    expect(toLocal(treeIntervalToLocus([1.2, 2.8], chr20), chr20)).toEqual([1, 3]);
+    for (const value of [null, [], [1, 1], [3, 2], [NaN, 2]]) expect(treeIntervalToLocus(value, chr20)).toBeNull();
+  });
+  it('accepts an optional metadata default and rejects malformed defaults', () => {
+    expect(validateDataset({ ...dataset, defaultColorBy: 'population' }).defaultColorBy).toBe('population');
+    for (const defaultColorBy of [null, 5, '', ' ']) expect(() => validateDataset({ ...dataset, defaultColorBy })).toThrow();
   });
 });
 

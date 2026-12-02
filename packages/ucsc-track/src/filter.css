@@ -1,0 +1,14 @@
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../../website/src/components/info/InfoFilter.jsx";
+
+.track-filter {
+  margin-top: 8px;
+}
+.track-filter *, .track-filter *::before, .track-filter *::after {
+  box-sizing: border-box;
+}
+.track-filter :where(input[type="text"]) {
+  min-width: 0;
+}

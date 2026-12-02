@@ -276,6 +276,24 @@ describe('LoraxDeckGL descendant hover overlays', () => {
     expect(descendantTips.map((item) => item.node_id)).toEqual([12]);
   });
 
+  it('clears pinned and transient highlights through the ref without changing the camera', async () => {
+    const ref = React.createRef();
+    render(<LoraxDeckGL ref={ref} viewConfig={{ ortho: { enabled: true } }} highlightDescendantsOnHover />);
+    const camera = ref.current.getViewState();
+    const treeData = ref.current.treeData;
+    await act(async () => {
+      capturedDeckLayersArgs.onEdgeHover({ tree_idx: 0, parent_id: 7, child_id: 9 }, { index: 0 });
+      capturedDeckLayersArgs.onEdgeClick({ tree_idx: 0, parent_id: 7, child_id: 9 }, { index: 0 });
+    });
+    expect(capturedRenderData.descendantEdgeIndices).toEqual([0, 1]);
+    await act(async () => ref.current.clearInteractionHighlights());
+    expect(capturedRenderData.descendantEdgeIndices || []).toHaveLength(0);
+    expect(capturedRenderData.matchingEdgeIndices || []).toHaveLength(0);
+    expect((capturedRenderData.highlightData || []).filter(item => item.kind === 'ancestral-parent-node' || item.kind === 'descendant-tip')).toHaveLength(0);
+    expect(ref.current.getViewState()).toEqual(camera);
+    expect(ref.current.treeData).toBe(treeData);
+  });
+
   it('keeps selected descendants while hovering over other ancestral edges', async () => {
     render(<LoraxDeckGL viewConfig={{ ortho: { enabled: true } }} highlightDescendantsOnHover />);
 

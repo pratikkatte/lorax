@@ -600,7 +600,7 @@ const LoraxDeckGL = forwardRef(({
       fetchReason: treeDataFetchReason,
       error: treeDataError
     },
-    render: { renderData: baseRenderData, isLoading: renderDataLoading },
+    render: { renderData: baseRenderData },
     visibleTreeIndices,
     treesInWindowCount
   } = useTreeViewportPipeline({
@@ -1800,6 +1800,16 @@ const LoraxDeckGL = forwardRef(({
     setHoveredPolygon(null);
   }, [clearPickingHover, setHoveredPolygon]);
 
+  // Hosts can dismiss a pinned ancestry selection without resetting the camera.
+  const clearInteractionHighlights = useCallback(() => {
+    clearPickingHover?.();
+    setSelectedAncestralEdge(null);
+    setHoveredAncestralEdge(null);
+    setHoveredEdgeForDescendants(null);
+    setHoveredMatchingEdge(null);
+    setHoveredPolygon(null);
+  }, [clearPickingHover, setHoveredPolygon]);
+
   const getSVGString = useCallback((polygonColor = [145, 194, 244, 46]) => {
     const deck = deckRef.current?.deck;
     if (!deck) {
@@ -1835,7 +1845,7 @@ const LoraxDeckGL = forwardRef(({
       if (!Number.isFinite(width)) width = fallbackWidth;
       if (!Number.isFinite(height)) height = fallbackHeight;
       return { width, height };
-    } catch (err) {
+    } catch {
       return { width: fallbackWidth, height: fallbackHeight };
     }
   }, []);
@@ -1886,6 +1896,7 @@ const LoraxDeckGL = forwardRef(({
     getDeck: () => deckRef.current?.deck,
     getViewState: () => viewState,
     getViews: () => views,
+    clearInteractionHighlights,
     viewReset,
     viewAdjustY,
     xzoom,
@@ -1927,7 +1938,7 @@ const LoraxDeckGL = forwardRef(({
     },
     getSVGString,
     getPNGBlob
-  }), [viewState, views, viewReset, xzoom, yzoom, genomicCoords, setGenomicCoordsWithLayoutSync, coordsReady, localBins, displayArray, showingAllTrees, treesInWindowCount, treeData, treeDataLoading, treeDataBackgroundRefresh, treeDataFetchReason, treeDataError, polygons, hoveredPolygon, setHoveredPolygon, polygonsReady, getSVGString, getPNGBlob]);
+  }), [viewState, views, viewReset, xzoom, yzoom, genomicCoords, setGenomicCoordsWithLayoutSync, coordsReady, localBins, displayArray, showingAllTrees, treesInWindowCount, treeData, treeDataLoading, treeDataBackgroundRefresh, treeDataFetchReason, treeDataError, polygons, hoveredPolygon, setHoveredPolygon, polygonsReady, getSVGString, getPNGBlob, clearInteractionHighlights]);
 
   return (
     <div

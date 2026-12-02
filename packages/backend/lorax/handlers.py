@@ -111,17 +111,6 @@ def should_shift_csv_tips(file_path: str) -> bool:
     return False
 
 
-def _is_heliconius_project(file_path: str) -> bool:
-    """Return True when the file path indicates a Heliconius project (case-insensitive)."""
-    if not file_path:
-        return False
-    parts = re.split(r"[\\/]", str(file_path))
-    for part in parts:
-        if part and str(part).lower().startswith("heliconius"):
-            return True
-    return False
-
-
 async def cache_status():
     """Return current memory usage and cache statistics."""
     process = psutil.Process(os.getpid())
@@ -131,6 +120,7 @@ async def cache_status():
 
     from lorax.artifacts.metrics import csr_artifact_metrics
     from lorax.artifacts.runtime import artifact_context_registry
+    from lorax.constants import CSR_ARTIFACTS_ENABLED
 
     return {
         "rss_MB": round(rss_mb, 2),
@@ -138,6 +128,7 @@ async def cache_status():
         "file_cache_size": get_file_cache_size(),
         "pid": os.getpid(),
         "csr_artifacts": {
+            "enabled": CSR_ARTIFACTS_ENABLED,
             "metrics": csr_artifact_metrics.snapshot(),
             "registry": artifact_context_registry.snapshot(),
         },

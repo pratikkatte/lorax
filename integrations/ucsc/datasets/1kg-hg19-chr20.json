@@ -7,5 +7,6 @@
   "offset": -1,
   "length": 63025522,
   "chromosomeLength": 63025520,
-  "initialPosition": "chr20:30000001-30020000"
+  "initialPosition": "chr20:30000001-30020000",
+  "defaultColorBy": "name"
 }
