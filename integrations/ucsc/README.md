@@ -10,7 +10,8 @@ The local-backend presets use a single chromosome 20 file or a synthetic chromos
 
 ## Start and stop
 
-For an existing UCSC developer vhost, use the [Lorax bundle and Apache setup instructions](test-server.md).
+For an existing UCSC developer vhost, download [the GCP test bundle](artifacts/lorax-ucsc-gcp.tar.gz)
+and follow the [Apache setup instructions](test-server.md).
 To test that same GCP backend from a local Genome Browser, run:
 
 ```bash
@@ -62,9 +63,6 @@ With the hosted setup running, repeat the per-chromosome browser checks from the
 ```bash
 npm --workspace @lorax/ucsc-track run test:e2e -- autosomes.spec.js --workers=2
 ```
-
-The [dev-server guide](test-server.md) includes the public-backend configuration
-and the activation link format for another UCSC vhost.
 
 ## Automatic CSR loading
 
@@ -265,48 +263,12 @@ rendering and projected interval alignment, UCSC and Lorax gestures, lifecycle,
 coverage errors, and backend reconnection. The outage test briefly stops only
 this Compose project's Lorax backend and restarts it in a `finally` block.
 
-## Tested implementation
+## Local test environment
 
-Implemented on branch `codex/ucsc-lorax-track-mvp`, preserving the previous Lorax
-commits. On September 8, 2026, UCSC **v502** passed 26 integration unit tests,
-7 real-browser tests, and 25 existing Lorax navigation/rendering regression tests
-on this Apple Silicon Mac. The browser tests cover ruler drag selection, buffered
-panning, both zoom directions, independent tree-time zoom/pan, actual UCSC image
-resizing with at most one CSS pixel of alignment error, history, hide/show,
-coverage placeholders, and backend reconnection. A complete `down` / `up` cycle
-also passed with the database and volume mounts retained.
+The [September 2026 runtime record](tested-runtime.json) lists the UCSC v502
+image IDs, file checksums, and test results for the local chr20 setup.
 
-On September 9, 2026, the complete chromosome 20 file passed **38 integration
-unit tests, 7 real-browser tests, and 25 existing regression tests** with the same
-UCSC v502 images. The additional unit cases cover signed offsets, single bases,
-both padded ends, and chromosome bounds while retaining a fixed synthetic test
-fixture. Browser checks verified all 5,008 samples, actual genealogies, alignment
-within one CSS pixel before/after resizing, both genomic navigation directions,
-independent tree-time gestures, refresh/history/hide/show, and backend recovery.
-Restarting UCSC and launching again preserved its database and caches. Both file
-checksums were rechecked after validation and remained identical. The existing
-in-app UCSC session was opened at the selected chromosome 20 interval with the
-Lorax row enabled. A capture is saved at
-`artifacts/lorax-ucsc-1kg-hg19-chr20.png`.
-
-The interaction expansion, also tested on September 9, 2026, passes **51 integration
-unit tests, 56 standalone UI/navigation/picking tests, 14 core metadata/rendering
-tests, and 11 real-UCSC browser tests** (132 total). The browser tests verify actual
-WebGL colors/picking, legend agreement, ancestry pinning/clearing, comprehensive
-leaf details, and one UCSC navigation per blue-background click. They also check
-popover wheel isolation, persisted choices, 360-pixel iframe height, alignment
-within one CSS pixel with popovers open before/after resizing, and controls in a
-520-pixel browser that clips UCSC's wider track image. Sample details and a clicked
-tree are captured in `artifacts/lorax-ucsc-interactions-details.png` and
-`artifacts/lorax-ucsc-interactions-tree-zoom.png`.
-
-[tested-runtime.json](tested-runtime.json) records the tested image IDs,
-platforms, CGI version, the frontend build, and checksums of the CGI and the JavaScript dependencies
-used by the adapter. Fresh launch records, full JavaScript checksums, screenshots,
-and browser reports are stored in ignored `artifacts/`. Local-mode Lorax graph
-caches are in memory; reconnecting or restarting regenerates them from the ARG.
-
-To preserve these exact container images for another run on compatible hardware:
+Save the local images to repeat a run on compatible hardware.
 
 ```bash
 docker image save -o lorax-ucsc-tested-images.tar lorax-ucsc:local lorax-ucsc-backend:local

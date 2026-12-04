@@ -6,12 +6,16 @@ files in its `1000Genomes` project. UCSC serves the viewer and forwards its
 session and WebSocket requests. Apache loads the viewer alongside the vhost's
 existing Genome Browser installation. The dev host needs outbound HTTPS to that API.
 
-1. Download the **lorax-ucsc-gcp** artifact from the Lorax PR's **UCSC track
-   test bundle** workflow. Extract the downloaded ZIP and then
-   `tar -xzf lorax-ucsc-gcp.tar.gz`. From a Lorax checkout the same archive
-   is produced by `bash integrations/ucsc/package.sh` after installing the
-   track's npm dependencies.
-2. Copy the extracted `htdocs/lorax/` directory to `/lorax/` under the test
+1. From the directory containing `lorax-ucsc-gcp.tar.gz`, unpack the bundle
+   and enter its directory. If you downloaded the **lorax-ucsc-gcp** artifact
+   from a **UCSC track test bundle** workflow run, unzip it first to get the tarball.
+
+   ```bash
+   tar -xzf lorax-ucsc-gcp.tar.gz
+   cd lorax-track
+   ```
+
+2. Copy the `htdocs/lorax/` directory to `/lorax/` under the test
    vhost's document root and `htdocs/lorax-dataset.json` to its root. Check the
    contact in `lorax/hub/hub.txt` before sharing the hub.
 3. Add these directives inside the **test vhost**, using the paths on that host.
@@ -46,3 +50,14 @@ If you see only the coverage bar, check that `hgTracks` loaded
 viewer stays on “Connecting to Lorax”, check that `POST /lorax-api/init-session`
 returns 200 and the WebSocket to `/lorax-api/socket.io/` upgrades with HTTP 101.
 To switch off the integration on this vhost, remove the two Lorax includes and reload Apache.
+
+## Build the bundle from a checkout
+
+From the Lorax repository root, use Node.js 22.12+ and npm to build the archive.
+
+```bash
+npm ci --workspace @lorax/ucsc-track --workspace @lorax/core --include-workspace-root
+bash integrations/ucsc/package.sh
+```
+
+The archive is written to `integrations/ucsc/artifacts/lorax-ucsc-gcp.tar.gz`.
