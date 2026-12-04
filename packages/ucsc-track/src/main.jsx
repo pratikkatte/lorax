@@ -24,6 +24,7 @@ function Track({ packet }) {
   const latest = useRef(packet);
   latest.current = packet;
   const [loaded, setLoaded] = useState(false);
+  const backendFilename = useRef(null);
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const [treeLoading, setTreeLoading] = useState(true);
@@ -45,6 +46,7 @@ function Track({ packet }) {
     if (!isConnected || !loraxSid) return;
     let cancelled = false;
     setLoaded(false);
+    backendFilename.current = null;
     setError(null);
     fittedY.current = false;
     const initial = toLocal(latest.current.locus, dataset);
@@ -54,7 +56,9 @@ function Track({ packet }) {
     }).then(result => {
       if (cancelled) return;
       if (!result?.config) throw new Error('Lorax returned no dataset configuration.');
+      if (dataset.file && result.filename && result.filename !== dataset.file) throw new Error('Lorax returned a different chromosome file than requested.');
       if (result.config.genome_length !== dataset.length) throw new Error('Dataset length does not match the configured coordinate mapping.');
+      backendFilename.current = result.filename;
       handleConfigUpdate({ ...result.config, default_color_by: initialColorBy(result.config, dataset) }, toLocal(latest.current.locus, dataset), dataset.id);
       setLoaded(true);
     }).catch(e => { if (!cancelled) setError(e.message); });
@@ -146,7 +150,7 @@ function Track({ packet }) {
         return {
           loaded, connected: isConnected, treeLoading, treeCount, error, reason,
           artifactFormat: tsconfig?.artifact_format ?? null,
-          datasetId: dataset.id, sampleCount: tsconfig?.num_samples, totalTreeCount: tsconfig?.num_trees,
+          datasetId: dataset.id, filename: backendFilename.current, sampleCount: tsconfig?.num_samples, totalTreeCount: tsconfig?.num_trees,
           intervalBoundaries: Array.from(deck?.localBins?.values() || []).flatMap(bin => [bin.s, bin.e]).filter(Number.isFinite),
           nodeCount: deck?.treeData?.node_id?.length || 0,
           locus: cameraLocus(), hostLocus: packet.locus, revision: packet.revision,
@@ -204,7 +208,7 @@ function App() {
       const data = event.data;
       if (!validGeometry(data.geometry) || !Number.isSafeInteger(data.revision)) return;
       try {
-        validateDataset(data.dataset);
+        if (data.dataset !== null) validateDataset(data.dataset);
         setPacket(previous => !previous || data.revision >= previous.revision ? data : previous);
         setError(null);
       } catch (e) { setError(e.message); }
@@ -215,6 +219,7 @@ function App() {
   }, []);
   if (error) return <div className="notice" role="alert">{error}</div>;
   if (!packet) return <div className="notice">Waiting for the UCSC track display…</div>;
+  if (!packet.dataset) return <div className="notice" role="status">This Lorax track has no dataset for {packet.locus ? `${packet.locus.chrom} (${packet.locus.assembly})` : 'this region'}.</div>;
   return <ViewerBoundary key={JSON.stringify([packet.dataset.id, packet.dataset.apiBase])}>
     <LoraxProvider apiBase={packet.dataset.apiBase ?? '/api'} isProd enableConfig enableMetadataFilter urlSyncEnabled={false}>
       <Track packet={packet} />

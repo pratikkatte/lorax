@@ -1,5 +1,5 @@
 import { installBridge } from './bridge.js';
-import { validateDataset } from './protocol.js';
+import { validateTrackConfig } from './protocol.js';
 
 async function bootstrap() {
   if (!document.getElementById('imgTbl') || window.loraxUcsc) return;
@@ -8,7 +8,7 @@ async function bootstrap() {
   try {
     const response = await fetch('/lorax-dataset.json', { cache: 'no-store' });
     if (!response.ok) throw new Error(`Dataset configuration returned HTTP ${response.status}`);
-    window.loraxUcsc = installBridge(window, validateDataset(await response.json()));
+    window.loraxUcsc = installBridge(window, validateTrackConfig(await response.json()));
   } catch (error) {
     delete window.loraxUcsc;
     const alert = document.createElement('p');

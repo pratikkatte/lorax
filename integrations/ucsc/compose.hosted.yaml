@@ -2,7 +2,8 @@ services:
   ucsc:
     depends_on: !reset {}
     volumes:
-      - ./datasets/1kg-hg19-chr20-gcp.json:/usr/local/apache/htdocs/lorax-dataset.json:ro
+      - ./datasets/1kg-hg19-gcp.json:/usr/local/apache/htdocs/lorax-dataset.json:ro
+      - ../../packages/ucsc-track/public/hub/hub.txt:/usr/local/apache/htdocs/lorax/hub/hub.txt:ro
       - ./apache-gcp.conf:/etc/apache2/conf-enabled/lorax-backend.conf:ro
     environment:
       LORAX_CA_FILE: /etc/ssl/certs/ca-certificates.crt

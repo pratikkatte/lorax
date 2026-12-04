@@ -68,6 +68,28 @@ export function validateDataset(dataset) {
   return dataset;
 }
 
+// Resolve the host chromosome before passing a single file to the viewer.
+// Legacy configs already describe one file, including the local demo.
+export function datasetForChrom(config, chrom) {
+  const { chromosomes, ...shared } = config;
+  if (chromosomes === undefined) return config;
+  if (!Object.hasOwn(chromosomes, chrom)) return null;
+  const { file, length, chromosomeLength } = chromosomes[chrom];
+  return { ...shared, id: `${shared.id}-${chrom}`, chrom, file, length, chromosomeLength };
+}
+
+export function validateTrackConfig(config) {
+  if (config?.chromosomes === undefined) return validateDataset(config);
+  const entries = config.chromosomes;
+  const initial = parsePosition(config.initialPosition, config.assembly);
+  if (!entries || typeof entries !== 'object' || Array.isArray(entries)
+    || !initial || !Object.hasOwn(entries, initial.chrom)) {
+    throw new Error('The Lorax chromosome map must cover the initial position.');
+  }
+  for (const chrom of Object.keys(entries)) validateDataset(datasetForChrom(config, chrom));
+  return config;
+}
+
 export function unsupportedReason(locus, dataset) {
   if (!validLocus(locus)) return 'Choose a single chromosome interval in UCSC.';
   if (locus.reverse) return 'Lorax MVP supports forward display only. Turn off Reverse in UCSC.';

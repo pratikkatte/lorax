@@ -2,7 +2,30 @@ import { describe, expect, it } from 'vitest';
 import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
 import chr20 from '../../../integrations/ucsc/datasets/1kg-hg19-chr20.json';
 import hosted from '../../../integrations/ucsc/datasets/1kg-hg19-chr20-gcp.json';
-import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, datasetFileRequest, datasetCoverage, treeIntervalToLocus } from './protocol.js';
+import autosomes from '../../../integrations/ucsc/datasets/1kg-hg19-gcp.json';
+import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, validateTrackConfig, datasetForChrom, datasetFileRequest, datasetCoverage, treeIntervalToLocus } from './protocol.js';
+
+describe('hosted hg19 chromosome selection', () => {
+  it('selects the GCP file and clips both padded ends for each autosome', () => {
+    const config = validateTrackConfig(autosomes);
+    const chromosomes = Array.from({ length: 22 }, (_, i) => `chr${i + 1}`);
+    expect(Object.keys(config.chromosomes)).toEqual(chromosomes);
+    for (const chrom of chromosomes) {
+      const selected = datasetForChrom(config, chrom);
+      expect(datasetFileRequest(selected)).toEqual({ project: '1000Genomes', file: `1kg_${chrom}.trees.tsz` });
+      expect(datasetCoverage(selected)).toEqual([0, selected.chromosomeLength]);
+      const locus = { assembly: 'hg19', chrom, start: 0, end: selected.chromosomeLength };
+      expect(toLocal(locus, selected)).toEqual([1, selected.length - 1]);
+    }
+    expect(datasetForChrom(config, 'chrX')).toBeNull();
+    expect(datasetForChrom(config, 'chrY')).toBeNull();
+    expect(datasetForChrom(config, 'chrM')).toBeNull();
+  });
+  it('rejects an unusable initial chromosome or invalid file entry', () => {
+    expect(() => validateTrackConfig({ ...autosomes, initialPosition: 'chrX:1-100' })).toThrow();
+    expect(() => validateTrackConfig({ ...autosomes, chromosomes: { chr20: { ...autosomes.chromosomes.chr20, length: 0 } } })).toThrow();
+  });
+});
 
 describe('UCSC coordinate boundary', () => {
   it('round-trips the screenshot interval without an off-by-one shift', () => {

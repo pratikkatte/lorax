@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
+import autosomes from '../../../integrations/ucsc/datasets/1kg-hg19-gcp.json';
 import { installBridge } from './bridge.js';
 import { message } from './protocol.js';
 
@@ -41,6 +42,31 @@ describe('UCSC adapter lifecycle and synchronization', () => {
   function request(start) {
     receive(message('navigate', { revision: bridge.getState().revision, locus: { assembly: 'hg19', chrom: 'chr2', start, end: start + 1000 } }));
   }
+  it('switches files inside one iframe and ignores a gesture from the previous chromosome', () => {
+    bridge.destroy();
+    const native = document.querySelector('#tr_gene');
+    native.id = `tr_hub_1_${autosomes.hubTrack}`;
+    position = autosomes.initialPosition;
+    bridge = installBridge(window, autosomes);
+    const frame = document.getElementById('lorax-track-frame');
+    posted = vi.spyOn(frame.contentWindow, 'postMessage');
+    receive(message('ready'));
+    expect(posted.mock.lastCall[0].dataset.file).toBe('1kg_chr20.trees.tsz');
+    const previous = bridge.getState();
+    window.genomePos.set('chr1:100-200');
+    receive(message('navigate', { revision: previous.revision, locus: { ...previous.locus, start: 10 } }));
+    expect(navigateSpy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(250);
+    expect(posted.mock.lastCall[0].dataset.file).toBe('1kg_chr1.trees.tsz');
+    expect(document.getElementById('lorax-track-frame')).toBe(frame);
+    window.genomePos.set('chrX:100-200');
+    vi.advanceTimersByTime(250);
+    expect(posted.mock.lastCall[0].dataset).toBeNull();
+    window.getDb = () => 'hg38';
+    window.genomePos.set('chr1:100-200');
+    vi.advanceTimersByTime(250);
+    expect(posted.mock.lastCall[0].dataset).toBeNull();
+  });
   it('measures the clipped portal and retains one row through repeated reloads', () => {
     expect(bridge.getState().geometry).toEqual({ left: 160, dataWidth: 840, width: 1000 });
     const originalFrame = document.getElementById('lorax-track-frame');

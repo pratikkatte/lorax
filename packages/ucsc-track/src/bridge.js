@@ -1,10 +1,10 @@
-import { message, isMessage, parsePosition, formatPosition, sameLocus, unsupportedReason, validGeometry, SETTLE_MS } from './protocol.js';
+import { message, isMessage, parsePosition, formatPosition, sameLocus, datasetForChrom, unsupportedReason, validGeometry, SETTLE_MS } from './protocol.js';
 
 const ROW_ID = 'lorax-track-row';
 const CONTROL_ID = 'lorax-track-control';
 const FRAME_ID = 'lorax-track-frame';
 
-export function installBridge(win, dataset) {
+export function installBridge(win, config) {
   const doc = win.document;
   const cleanup = [];
   let frame = null;
@@ -21,7 +21,7 @@ export function installBridge(win, dataset) {
   let destroyed = false;
   // UCSC assigns the numeric hub ID per installation. Its native row exists
   // when the user has connected the hub and made this specific track visible.
-  const hubRowId = dataset.hubTrack && new RegExp(`^tr_hub_[0-9]+_${dataset.hubTrack}$`);
+  const hubRowId = config.hubTrack && new RegExp(`^tr_hub_[0-9]+_${config.hubTrack}$`);
   let enabled = !hubRowId;
   if (!hubRowId) {
     try { enabled = win.localStorage.getItem('lorax.ucsc.visible') !== 'false'; } catch { /* storage is optional */ }
@@ -63,7 +63,11 @@ export function installBridge(win, dataset) {
     if (!force && key === lastKey) return;
     lastKey = key;
     revision += 1;
-    frame.contentWindow.postMessage(message('set-locus', { locus: current, geometry: bounds, dataset, revision }), win.location.origin);
+    const selected = current?.assembly === config.assembly ? datasetForChrom(config, current.chrom) : null;
+    const caption = doc.getElementById('lorax-active-chrom');
+    const chromLabel = selected ? ` · ${selected.chrom}` : '';
+    if (caption && caption.textContent !== chromLabel) caption.textContent = chromLabel;
+    frame.contentWindow.postMessage(message('set-locus', { locus: current, geometry: bounds, dataset: selected, revision }), win.location.origin);
   }
 
   function schedule(delay = SETTLE_MS) {
@@ -92,7 +96,9 @@ export function installBridge(win, dataset) {
   }
 
   function navigate(target) {
-    if (unsupportedReason(target, dataset) || !enabled) return;
+    const current = locus();
+    const selected = current?.assembly === config.assembly ? datasetForChrom(config, current.chrom) : null;
+    if (!selected || target?.chrom !== current?.chrom || unsupportedReason(target, selected) || !enabled) return;
     if (busy) { pending = target; return; }
     if (sameLocus(target, locus())) return;
     busy = true;
@@ -169,7 +175,13 @@ export function installBridge(win, dataset) {
       cell.style.cssText = 'padding:0;border:0;overflow:hidden';
       const header = doc.createElement('div');
       header.style.cssText = 'background:#eef6f1;border-block:1px solid #bbd6c5;padding:4px 8px;font:12px Arial,sans-serif;text-align:left';
-      header.textContent = `${dataset.label} · Drag / horizontal scroll: genomic pan · Ctrl+wheel: genomic zoom · Wheel: tree-time zoom`;
+      header.append(config.label);
+      if (config.chromosomes) {
+        const caption = doc.createElement('span');
+        caption.id = 'lorax-active-chrom';
+        header.append(caption);
+      }
+      header.append(' · Drag / horizontal scroll: genomic pan · Ctrl+wheel: genomic zoom · Wheel: tree-time zoom');
       if (hubRowId) {
         const hostStatus = doc.createElement('span');
         hostStatus.id = 'lorax-host-status';

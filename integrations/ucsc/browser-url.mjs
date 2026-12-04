@@ -1,9 +1,14 @@
-import { validateDataset } from '../../packages/ucsc-track/src/protocol.js';
+import { datasetForChrom, parsePosition, validateTrackConfig } from '../../packages/ucsc-track/src/protocol.js';
 
-export async function activeDataset() {
+export async function activeTrackConfig() {
   const response = await fetch('http://127.0.0.1:8000/lorax-dataset.json', { signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error(`Cannot read the UCSC dataset configuration (HTTP ${response.status}).`);
-  return validateDataset(await response.json());
+  return validateTrackConfig(await response.json());
+}
+
+export async function activeDataset() {
+  const config = await activeTrackConfig();
+  return datasetForChrom(config, parsePosition(config.initialPosition, config.assembly)?.chrom);
 }
 
 // hgTracks fetches hubUrl from inside the UCSC container, where Apache uses port 80.

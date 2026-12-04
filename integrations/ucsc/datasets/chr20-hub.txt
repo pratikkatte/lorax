@@ -1,0 +1,18 @@
+hub lorax1kg
+shortLabel Lorax
+longLabel Lorax genealogies from 1000 Genomes
+email rucorbet@ucsc.edu
+descriptionUrl about.html
+useOneFile on
+
+genome hg19
+defaultPos chr20:30000001-30020000
+
+track lorax1kgChr20
+shortLabel Lorax chr20
+longLabel Lorax coverage for 1000 Genomes chromosome 20 (GRCh37)
+type bigBed 3
+bigDataUrl chr20.bb
+html about.html
+visibility dense
+onlyVisibility dense

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parsePosition, formatPosition } from '../src/protocol.js';
-import { activeDataset, localBrowserUrl } from '../../../integrations/ucsc/browser-url.mjs';
+import { activeDataset, activeTrackConfig, localBrowserUrl } from '../../../integrations/ucsc/browser-url.mjs';
 
 let dataset, initial, alternate;
 test.beforeAll(async () => {
@@ -310,9 +310,10 @@ test('hide/show, reload, and browser history preserve one working row', async ({
 });
 
 test('unsupported chromosomes show a placeholder and recover', async ({ page }) => {
-  const other = { ...initial, chrom: dataset.chrom === 'chr20' ? 'chr2' : 'chr20', start: 1000000, end: 1020000 };
+  const other = { ...initial, chrom: 'chrX', start: 1000000, end: 1020000 };
   await page.goto(entry(other));
-  await expect(page.frameLocator('#lorax-track-frame').getByRole('status')).toContainText(`This Lorax dataset covers ${dataset.assembly} ${dataset.chrom}`);
+  const message = (await activeTrackConfig()).chromosomes ? 'no dataset for chrX' : `This Lorax dataset covers ${dataset.assembly} ${dataset.chrom}`;
+  await expect(page.frameLocator('#lorax-track-frame').getByRole('status')).toContainText(message);
   await expect(page.locator('#tr_knownGene')).toBeVisible();
   await page.goto(entry());
   await synced(page, await viewer(page));
