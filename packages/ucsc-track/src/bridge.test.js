@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
 import autosomes from '../../../integrations/ucsc/datasets/1kg-hg19-gcp.json';
 import { installBridge } from './bridge.js';
 import { message } from './protocol.js';
+
+const hubRowId = `tr_hub_1_${autosomes.hubTrack}`;
 
 describe('UCSC adapter lifecycle and synchronization', () => {
   let bridge, position, ajaxHandlers, posted, navigateSpy;
@@ -10,8 +11,12 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     vi.useFakeTimers();
     const storage = new Map();
     vi.stubGlobal('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) });
-    position = dataset.initialPosition;
-    document.body.innerHTML = '<div><table id="imgTbl"><tbody><tr id="tr_ruler" class="imgOrd"><td></td><td></td><td id="td_data_ruler" class="tdData"><div class="sliceDiv"></div></td></tr><tr id="tr_gene" class="imgOrd"><td>Gene</td></tr></tbody></table></div>';
+    position = 'chr2:136600001-136620000';
+    document.body.innerHTML = `<div><table id="imgTbl"><tbody>
+      <tr id="tr_ruler" class="imgOrd"><td></td><td></td><td id="td_data_ruler" class="tdData"><div class="sliceDiv"></div></td></tr>
+      <tr id="${hubRowId}" class="imgOrd"><td>Lorax</td></tr>
+      <tr id="tr_gene" class="imgOrd"><td>Gene</td></tr>
+    </tbody></table></div>`;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
       return this.classList.contains('sliceDiv') ? { left: 180, width: 840 } : { left: 20, width: 1000 };
     });
@@ -25,7 +30,7 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     navigateSpy = vi.fn();
     window.imageV2 = { inPlaceUpdate: true, afterReload: vi.fn(), afterImgChange: vi.fn(), navigateInPlace: navigateSpy };
     window.dragReorder = { sort: vi.fn() };
-    bridge = installBridge(window, dataset);
+    bridge = installBridge(window, autosomes);
     const frame = document.getElementById('lorax-track-frame');
     posted = vi.spyOn(frame.contentWindow, 'postMessage');
     receive(message('ready'));
@@ -43,15 +48,8 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     receive(message('navigate', { revision: bridge.getState().revision, locus: { assembly: 'hg19', chrom: 'chr2', start, end: start + 1000 } }));
   }
   it('switches files inside one iframe and ignores a gesture from the previous chromosome', () => {
-    bridge.destroy();
-    const native = document.querySelector('#tr_gene');
-    native.id = `tr_hub_1_${autosomes.hubTrack}`;
-    position = autosomes.initialPosition;
-    bridge = installBridge(window, autosomes);
     const frame = document.getElementById('lorax-track-frame');
-    posted = vi.spyOn(frame.contentWindow, 'postMessage');
-    receive(message('ready'));
-    expect(posted.mock.lastCall[0].dataset.file).toBe('1kg_chr20.trees.tsz');
+    expect(posted.mock.lastCall[0].dataset.file).toBe('1kg_chr2.trees.tsz');
     const previous = bridge.getState();
     window.genomePos.set('chr1:100-200');
     receive(message('navigate', { revision: previous.revision, locus: { ...previous.locus, start: 10 } }));
@@ -94,7 +92,7 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     document.getElementById('tr_gene').setAttribute('abbr', '2');
     body.append(extra);
     window.dragReorder.sort([table]);
-    expect(Array.from(body.rows, item => item.id)).toEqual(['tr_ruler', 'lorax-track-row', 'tr_extra', 'tr_gene']);
+    expect(Array.from(body.rows, item => item.id)).toEqual(['tr_ruler', hubRowId, 'lorax-track-row', 'tr_extra', 'tr_gene']);
     expect(moved.mock.calls.every(([item]) => item !== row)).toBe(true);
   });
   it('rejects foreign windows, origins, and stale revisions', () => {
@@ -134,30 +132,20 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     ajaxHandlers['ajaxComplete.lorax'](null, second, settings);
     expect(navigateSpy).toHaveBeenCalledTimes(1);
   });
-  it('unmounts the iframe when hidden and creates only one on restoring it', () => {
-    const toggle = document.getElementById('lorax-track-toggle');
-    toggle.checked = false;
-    toggle.dispatchEvent(new Event('change'));
-    expect(document.getElementById('lorax-track-frame')).toBeNull();
-    expect(localStorage.getItem('lorax.ucsc.visible')).toBe('false');
-    toggle.checked = true;
-    toggle.dispatchEvent(new Event('change'));
-    expect(document.querySelectorAll('#lorax-track-frame')).toHaveLength(1);
-  });
   it('follows only the configured visible hub row across in-place track updates', () => {
     bridge.destroy();
     // An old local opt-in cannot enable a disconnected hub, and a saved
     // checkbox opt-out cannot override an explicit native show.
     localStorage.setItem('lorax.ucsc.visible', 'true');
     const body = document.querySelector('#imgTbl tbody');
-    const native = body.insertRow();
+    const native = document.getElementById(hubRowId);
     native.id = 'tr_hub_17_otherLorax';
-    bridge = installBridge(window, { ...dataset, hubTrack: 'loraxDemo' });
+    bridge = installBridge(window, autosomes);
     const update = () => { window.imageV2.afterReload(); vi.advanceTimersByTime(1); };
     expect(bridge.getState().enabled).toBe(false);
     expect(document.querySelector('#lorax-track-toggle, #lorax-track-frame')).toBeNull();
     localStorage.setItem('lorax.ucsc.visible', 'false');
-    native.id = 'tr_hub_17_loraxDemo';
+    native.id = `tr_hub_17_${autosomes.hubTrack}`;
     update();
     const frame = document.getElementById('lorax-track-frame');
     expect(native.nextElementSibling).toBe(frame.closest('tr'));

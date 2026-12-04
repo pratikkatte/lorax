@@ -11,7 +11,8 @@ services:
       - ./apache-lorax.conf:/etc/apache2/conf-available/lorax.conf:ro
       - ./apache-local-api.conf:/etc/apache2/conf-enabled/lorax-backend.conf:ro
       - ../../packages/ucsc-track/dist:/usr/local/apache/htdocs/lorax:ro
-      - ./datasets/chr20-hub.txt:/usr/local/apache/htdocs/lorax/hub/hub.txt:ro
+      # The local backend supplies chr20; the hosted override mounts all 22 autosomes.
+      - ../../packages/ucsc-track/public/hub/chr20.bb:/usr/local/apache/htdocs/lorax/hub/autosomes.bb:ro
       - ./dataset.json:/usr/local/apache/htdocs/lorax-dataset.json:ro
       - ucsc-mysql:/var/lib/mysql
       - ucsc-trash:/usr/local/apache/trash

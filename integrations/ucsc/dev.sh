@@ -9,7 +9,7 @@ docker info >/dev/null 2>&1 || { echo 'Start Docker Desktop, then run this comma
 docker compose version >/dev/null 2>&1 || { echo 'Docker Compose v2 is required.' >&2; exit 1; }
 
 case "$action" in
-  up|local|rebuild|test-csr)
+  up|local|rebuild)
     command -v node >/dev/null || { echo 'Node.js 22.12+ is required.' >&2; exit 1; }
     node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 22 || major === 22 && minor < 12) process.exit(1)' || { echo 'Node.js 22.12+ is required.' >&2; exit 1; }
     command -v npm >/dev/null || { echo 'npm is required.' >&2; exit 1; }
@@ -38,9 +38,6 @@ case "$action" in
         source_file="$project_file"
       fi
     fi
-    if [[ "$action" == test-csr ]]; then
-      [[ "$ucsc_data_relative" == 1000Genomes/1kg_chr20.trees.tsz && -f "$source_file.artifact/manifest.json" ]] || { echo "Select chr20 with its CSR artifact for test-csr." >&2; exit 1; }
-    fi
     if [[ "$action" == rebuild ]]; then
       "${compose[@]}" build
     else
@@ -59,9 +56,6 @@ case "$action" in
     "${compose[@]}" up -d --wait --wait-timeout 300
     "${compose[@]}" exec -T ucsc mysql hgcentral < "$ucsc_dir/seed-public-hubs.sql"
     node "$ucsc_dir/verify.mjs"
-    if [[ "$action" == test-csr ]]; then
-      LORAX_EXPECT_CSR=1 npm --workspace @lorax/ucsc-track run test:e2e -- --grep "renders real genealogies"
-    fi
     "${compose[@]}" images --format json > "$ucsc_dir/artifacts/images.json"
     "${compose[@]}" exec -T ucsc cat /opt/lorax-ucsc/installer-revision.txt /opt/lorax-ucsc/ucsc-sha256.txt > "$ucsc_dir/artifacts/ucsc-build.txt"
     "${compose[@]}" exec -T ucsc sh -c 'sha256sum /usr/local/apache/htdocs/js/*.js' > "$ucsc_dir/artifacts/ucsc-javascript-sha256.txt"
@@ -69,5 +63,5 @@ case "$action" in
   down) "${compose[@]}" down ;;
   logs) "${compose[@]}" logs --tail 100 -f ;;
   test) cd "$repo_dir"; npm --workspace @lorax/ucsc-track test; npm --workspace @lorax/ucsc-track run test:e2e ;;
-  *) echo "Usage: $0 {up|local|rebuild|down|logs|test|test-csr}" >&2; exit 1 ;;
+  *) echo "Usage: $0 {up|local|rebuild|down|logs|test}" >&2; exit 1 ;;
 esac

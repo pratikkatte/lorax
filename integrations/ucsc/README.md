@@ -6,7 +6,7 @@ It runs on your computer at **http://127.0.0.1:8000**.
 
 The hosted viewer opens at `chr20:30,000,001-30,020,000` and loads trees for the
 current chromosome from the GCP service. It covers **chr1–chr22 on GRCh37/hg19**.
-The local-backend presets use a single chromosome 20 file or a synthetic chromosome 2 fixture.
+The optional local backend reads [dataset.json](dataset.json), which defaults to a single chr20 file.
 
 ## Start and stop
 
@@ -56,7 +56,8 @@ chromosome 20 to chromosome 1. The hosted hub's `autosomes.bb` has one BED3
 interval per autosome, spanning its hg19 reference length. The viewer selects
 the corresponding file from [the hosted chromosome map](datasets/1kg-hg19-gcp.json).
 The internal track name `lorax1kgChr20` preserves existing hub links and visibility settings.
-The local-backend preset serves its chromosome 20 hub at the same URL.
+Both modes serve the same hub definition. For the optional local backend,
+Compose mounts the chr20 coverage file at the URL used by the hub.
 
 With the hosted setup running, repeat the per-chromosome browser checks from the repository root:
 
@@ -73,27 +74,14 @@ pair. A valid artifact supplies the genealogies. If it is absent or the backend
 rejects it, Lorax opens the tree-sequence source. Keep the source available for
 validation and fallback.
 
-## Test chromosome 20 with the CSR v4 artifact
-
-With the chr20 preset active, run `./integrations/ucsc/dev.sh test-csr`. This builds
-the current backend and uses the same dataset selection as normal startup. Set `LORAX_1KG_DIR` if the project lives outside
-`~/.lorax/projects/1000Genomes`. The local resolver checks the source file’s
-size and timestamp against the adjacent artifact manifest.
-
-The Playwright check opens hgTracks and requires both rendered genealogies and
-the backend-reported `lorax-csr-v4` format. Falling back to the source fails
-the test. The CSR setup stays running for interactive use.
-
 ## Stage the chromosome 20 file
 
-The compressed ARG is local data and is not committed to Git. This machine has
-a byte-identical staged copy; on a fresh checkout, run these commands from the
-repository before starting the browser:
+To run the optional local backend with the checked-in chr20 configuration,
+stage a copy of your tree file from the repository root.
 
 ```bash
 mkdir -p integrations/ucsc/data/1000Genomes
 cp -p "$HOME/.lorax/projects/1000Genomes/1kg_chr20.trees.tsz" integrations/ucsc/data/1000Genomes/
-cp integrations/ucsc/datasets/1kg-hg19-chr20.json integrations/ucsc/dataset.json
 ./integrations/ucsc/dev.sh local
 ```
 
@@ -119,16 +107,6 @@ for chr20 is 63,025,520 bp.
 This correction is specific to the verified file provenance; do not infer it
 from the `.tsz` extension. Its time units are recorded as `unknown` in the file.
 
-To reopen the earlier synthetic demo instead:
-
-```bash
-cp integrations/ucsc/datasets/demo-hg19-chr2.json integrations/ucsc/dataset.json
-./integrations/ucsc/dev.sh local
-```
-
-The launcher generates `demo.trees` if that preset is selected and the fixture
-is absent. Switching back uses the chromosome 20 preset command above.
-
 ## Explore the track
 
 - UCSC coordinate entry, zoom buttons, drag selection, and panning update Lorax.
@@ -136,8 +114,8 @@ is absent. Switching back uses the chromosome 20 preset command above.
   zooms the genomic axis. UCSC updates after the gesture settles (about 200 ms).
 - Vertical wheel over the trees zooms tree time. Vertical wheel over the time
   axis pans time. These gestures do not change UCSC's genomic position.
-- Use the native track visibility control for the Lorax hub. Presets
-  without a `hubTrack` setting (including the synthetic demo) retain the
+- Use the native track visibility control for the Lorax hub. Configurations
+  without a `hubTrack` setting retain the
   **Show Lorax** checkbox. Hiding the viewer releases its iframe and connection.
 - **Color by** selects a metadata field, grouped by individual, node, or population
   source. Chromosome 20 starts with **Population** (`name`); **Super Population**
@@ -171,20 +149,16 @@ UCSC's ruler supplies absolute chromosome coordinates. Lorax's own coordinate
 labels are disabled; its time axis occupies UCSC's label gutter. Genealogy
 layouts inside each interval are diagrams, not per-sample genomic positions.
 
-The optional chromosome 2 fixture is explicitly **synthetic**: eight shared sample tips,
-200 changing local genealogies, and a 1 Mb sequence. The arbitrary hg19 placement
-demonstrates software integration; it is not inferred human ancestry at MCM6.
-
-## Replace the fixture with your ARG
+## Use your own ARG with the local backend
 
 1. Put an assembly-matched `.trees` or `.trees.tsz` file in `integrations/ucsc/data/`.
 2. Edit `dataset.json`: set `id`, `label`, `assembly`, `chrom`, `filePath`
    (`/data/your-file.trees` inside the backend), `offset`, `length`, optional
    `chromosomeLength`, optional `defaultColorBy` (a metadata field key), and
    `initialPosition` (UCSC's one-based display syntax).
-   For a local-only preset, omit `hubTrack`. To use hub activation, update
-   the bundled hub and its coverage file for the new data and set `hubTrack`
-   to the track name in the hub.
+   Omit `hubTrack` to use the local checkbox. To use hub activation for your
+   own data, set `hubTrack` to the hub's track name and point the local
+   coverage mount in `compose.yaml` to the matching bigBed file.
 3. Run `dev.sh local` again and open its printed URL. Existing ARG files are never
    overwritten by the fixture generator.
 
@@ -200,8 +174,8 @@ are rejected. Existing presets without `chromosomeLength` retain their coverage.
 For coloring, a saved field that exists in the current dataset takes precedence
 over `defaultColorBy`, then Lorax's existing dataset/default-key behavior applies.
 
-For the demo, chromosome coverage is `[136000000, 137000000)` and local coverage
-is `[0, 1000000)`. Display `chr2:136597196-136634013` therefore maps to local
+For example, if chromosome coverage is `[136000000, 137000000)` and local coverage
+is `[0, 1000000)`, the display interval `chr2:136597196-136634013` maps to local
 `[597195, 634013)`. A displayed single base `chr2:136608645-136608645` maps to
 `[608644, 608645)`.
 
@@ -258,10 +232,9 @@ highlights without changing either camera or fetching a new tree layout.
   the tested images to reproduce the exact runtime; do not silently rebuild them
   as an upgrade.
 
-The Playwright suite uses a real local UCSC server, never a mock host. It checks
-rendering and projected interval alignment, UCSC and Lorax gestures, lifecycle,
-coverage errors, and backend reconnection. The outage test briefly stops only
-this Compose project's Lorax backend and restarts it in a `finally` block.
+The Playwright suite uses the local UCSC mirror to check hub activation,
+rendering across the 22 hosted autosomes, interval alignment, navigation, and
+the message shown for an unsupported chromosome.
 
 ## Local test environment
 

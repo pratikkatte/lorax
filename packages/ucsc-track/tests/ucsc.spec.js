@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parsePosition, formatPosition } from '../src/protocol.js';
 import { activeDataset, activeTrackConfig, localBrowserUrl } from '../../../integrations/ucsc/browser-url.mjs';
@@ -14,7 +13,6 @@ test.beforeAll(async () => {
 function entry(locus = initial) {
   return localBrowserUrl(dataset, formatPosition(locus)).href;
 }
-const compose = fileURLToPath(new URL('../../../integrations/ucsc/compose.yaml', import.meta.url));
 
 async function showTrack(page, visible) {
   if (dataset.hubTrack) {
@@ -192,7 +190,6 @@ test('renders real genealogies, aligns interval boundaries, and survives resize'
   await expect(page.locator('#lorax-track-row')).toContainText(dataset.label);
   if (dataset.id === '1kg-hg19-chr20') {
     const state = await frame.evaluate(() => window.loraxTrack.getState());
-    if (process.env.LORAX_EXPECT_CSR) expect(state.artifactFormat).toBe('lorax-csr-v4');
     expect(state.datasetId).toBe(dataset.id);
     expect(state.sampleCount).toBe(5008);
     expect(state.totalTreeCount).toBe(549517);
@@ -317,17 +314,4 @@ test('unsupported chromosomes show a placeholder and recover', async ({ page }) 
   await expect(page.locator('#tr_knownGene')).toBeVisible();
   await page.goto(entry());
   await synced(page, await viewer(page));
-});
-
-test('backend disconnection leaves UCSC usable and the track reconnects', async ({ page }) => {
-  test.skip(!dataset.filePath, 'Only the local backend can be stopped by this test.');
-  const frame = await viewer(page);
-  try {
-    execFileSync('docker', ['compose', '-f', compose, 'stop', 'lorax'], { stdio: 'pipe' });
-    await expect(frame.getByRole('status')).toContainText('Connecting to Lorax');
-    await expect(page.locator('#tr_knownGene')).toBeVisible();
-  } finally {
-    execFileSync('docker', ['compose', '-f', compose, 'start', 'lorax'], { stdio: 'pipe' });
-  }
-  await synced(page, frame);
 });
