@@ -21,6 +21,7 @@ case "$action" in
       "${compose[@]}" stop lorax
       compose+=(-f "$ucsc_dir/compose.hosted.yaml")
       "${compose[@]}" up -d --wait --wait-timeout 300 ucsc
+      "${compose[@]}" exec -T ucsc mysql hgcentral < "$ucsc_dir/seed-public-hubs.sql"
       node "$ucsc_dir/verify.mjs"
       exit 0
     fi
@@ -56,6 +57,7 @@ case "$action" in
       exit 1
     fi
     "${compose[@]}" up -d --wait --wait-timeout 300
+    "${compose[@]}" exec -T ucsc mysql hgcentral < "$ucsc_dir/seed-public-hubs.sql"
     node "$ucsc_dir/verify.mjs"
     if [[ "$action" == test-csr ]]; then
       LORAX_EXPECT_CSR=1 npm --workspace @lorax/ucsc-track run test:e2e -- --grep "renders real genealogies"

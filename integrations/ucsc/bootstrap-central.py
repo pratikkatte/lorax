@@ -2,6 +2,7 @@
 import re
 import subprocess
 import urllib.request
+from pathlib import Path
 
 # The official mirror dump begins with empty schemas for local accounts/carts.
 # Range-read just the header; never import public users' session contents.
@@ -22,4 +23,6 @@ base = ['mariadb-dump', '--no-defaults', '--host=genome-mysql.soe.ucsc.edu', '--
 for flags, tables in [(['--no-data'], schema_tables), (['--no-create-info'], data_tables)]:
     result = subprocess.run(base + flags + ['hgcentral'] + tables, check=True, stdout=subprocess.PIPE, timeout=120)
     subprocess.run(['mysql', 'hgcentral'], input=result.stdout, check=True)
+with Path(__file__).with_name('seed-public-hubs.sql').open('rb') as sql_file:
+    subprocess.run(['mysql', 'hgcentral'], stdin=sql_file, check=True)
 print('Imported UCSC central schemas and small metadata tables; omitted GenArk/search index data.', flush=True)

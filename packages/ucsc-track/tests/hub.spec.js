@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { activeDataset, localBrowserUrl } from '../../../integrations/ucsc/browser-url.mjs';
 
+test('the Track Hubs menu lets a user add Lorax through Connected Hubs', async ({ page }) => {
+  const dataset = await activeDataset();
+  test.skip(!dataset.hubTrack, 'This dataset uses the local checkbox.');
+  const url = localBrowserUrl(dataset);
+  const hubUrl = url.searchParams.get('hubUrl');
+  url.searchParams.delete('hubUrl');
+  url.searchParams.delete(dataset.hubTrack);
+  await page.goto(url.href);
+  await page.getByRole('button', { name: 'My Data', exact: true }).hover();
+  await page.locator('#trackHubsMenuLink').click();
+  await page.locator('a[href="#unlistedHubs"]').click({ timeout: 15000 });
+  await page.locator('#hubUrl').fill(hubUrl);
+  await page.getByRole('button', { name: 'Add Hub', exact: true }).click();
+  await expect(page.getByText('Connected Hub:', { exact: true })).toBeVisible();
+  await page.locator(`a[href^="../cgi-bin/hgTracks?db=${dataset.assembly}&"][href$="position=lastDbPos"]`).click();
+  await expect.poll(() => page.locator('#lorax-track-frame').evaluate(frame =>
+    frame.contentWindow.loraxTrack?.getState()?.treeCount || 0)).toBeGreaterThan(0);
+});
+
 test('a fresh cart stays inactive until the user connects the hub, and disconnecting closes Lorax', async ({ page }) => {
   const dataset = await activeDataset();
   test.skip(!dataset.hubTrack, 'This dataset uses the local checkbox.');

@@ -44,8 +44,9 @@ The hosted setup uses `/lorax-api/`. The local-backend variant uses `/api/`.
 The link opens a covered hg19 interval and enables **Lorax chr20**. In a fresh
 session without the hub, the Genome Browser opens without the viewer.
 
-To connect manually, choose **My Data → Track Hubs → My Hubs**, enter
-`http://127.0.0.1/lorax/hub/hub.txt`, then open hg19 at
+To connect manually, choose **My Data → Track Hubs → Connected Hubs**, enter
+`http://127.0.0.1/lorax/hub/hub.txt` and click **Add Hub**. Follow the
+human hg19 assembly link on the confirmation page and open
 `chr20:30,000,001-30,020,000`. The CGI fetches the hub on port 80 inside the
 UCSC container. Your browser reaches hgTracks on port 8000.
 Use the native **Lorax chr20** visibility menu and **Refresh** to hide or show

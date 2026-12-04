@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && wget -q https://raw.githubusercontent.com/ucscGenomeBrowser/kent/${KENT_COMMIT}/src/product/installer/browserSetup.sh -O /root/browserSetup.sh \
     && chmod +x /etc/service/*/run /root/browserSetup.sh
 COPY bootstrap-central.py /opt/bootstrap-central.py
+COPY seed-public-hubs.sql /opt/seed-public-hubs.sql
 # The upstream bulk dump includes multi-GB GenArk/search indexes. This hg19 MVP
 # imports current schemas and the small browser metadata tables instead.
 RUN python3 -c 'from pathlib import Path; p=Path("/root/browserSetup.sh"); s=p.read_text(); old="downloadFile http://$HGDOWNLOAD/admin/hgcentral.sql | $MYSQL hgcentral"; assert s.count(old)==1; p.write_text(s.replace(old,"python3 /opt/bootstrap-central.py"))' \

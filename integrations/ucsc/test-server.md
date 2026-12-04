@@ -24,7 +24,7 @@ session and WebSocket requests. The dev host needs outbound HTTPS to that API.
    `proxy_http`, `headers` and `setenvif`. Check the Apache configuration and
    reload it using the site's normal procedure.
 5. Open `/lorax-api/health` on the vhost and check for `"ok":true`. In the
-   Genome Browser, choose **My Data → Track Hubs → My Hubs** and add
+   Genome Browser, choose **My Data → Track Hubs → Connected Hubs** and add
    `https://YOUR-TEST-VHOST/lorax/hub/hub.txt`. Choose **hg19**, then go to
    `chr20:30,000,001-30,020,000`. The CGI must also be able to read that hub URL.
    The equivalent single-click path on the same vhost is
