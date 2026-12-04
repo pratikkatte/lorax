@@ -19,8 +19,19 @@ export function installBridge(win, dataset) {
   let issuingLorax = false;
   let hostDragging = false;
   let destroyed = false;
-  let enabled = true;
-  try { enabled = win.localStorage.getItem('lorax.ucsc.visible') !== 'false'; } catch { /* storage is optional */ }
+  // UCSC assigns the numeric hub ID per installation. Its native row exists
+  // when the user has connected the hub and made this specific track visible.
+  const hubRowId = dataset.hubTrack && new RegExp(`^tr_hub_[0-9]+_${dataset.hubTrack}$`);
+  let enabled = !hubRowId;
+  if (!hubRowId) {
+    try { enabled = win.localStorage.getItem('lorax.ucsc.visible') !== 'false'; } catch { /* storage is optional */ }
+  }
+
+  function anchorRow(table) {
+    if (!hubRowId) return table.querySelector('#tr_ruler');
+    return Array.from(table.rows).find(row => hubRowId.test(row.id)
+      && !row.hidden && win.getComputedStyle(row).display !== 'none');
+  }
 
   function locus() {
     const hg = win.hgTracks || {};
@@ -112,8 +123,10 @@ export function installBridge(win, dataset) {
     if (destroyed) return;
     const table = doc.getElementById('imgTbl');
     if (!table) return;
+    const anchor = anchorRow(table);
+    if (hubRowId) enabled = Boolean(anchor);
     let control = doc.getElementById(CONTROL_ID);
-    if (!control) {
+    if (!hubRowId && !control) {
       control = doc.createElement('div');
       control.id = CONTROL_ID;
       control.style.cssText = 'font:13px Arial,sans-serif;margin:6px 0;text-align:left';
@@ -139,6 +152,7 @@ export function installBridge(win, dataset) {
     let row = doc.getElementById(ROW_ID);
     if (!enabled) {
       row?.remove();
+      pending = null;
       frame = null;
       ready = false;
       return;
@@ -156,6 +170,12 @@ export function installBridge(win, dataset) {
       const header = doc.createElement('div');
       header.style.cssText = 'background:#eef6f1;border-block:1px solid #bbd6c5;padding:4px 8px;font:12px Arial,sans-serif;text-align:left';
       header.textContent = `${dataset.label} · Drag / horizontal scroll: genomic pan · Ctrl+wheel: genomic zoom · Wheel: tree-time zoom`;
+      if (hubRowId) {
+        const hostStatus = doc.createElement('span');
+        hostStatus.id = 'lorax-host-status';
+        hostStatus.setAttribute('role', 'status');
+        header.append(' ', hostStatus);
+      }
       frame = doc.createElement('iframe');
       frame.id = FRAME_ID;
       frame.title = 'Interactive Lorax ancestral recombination graph track';
@@ -164,9 +184,8 @@ export function installBridge(win, dataset) {
       cell.append(header, frame);
       row.append(cell);
     }
-    const ruler = table.querySelector('#tr_ruler');
-    const parent = ruler?.parentElement || table.tBodies[0] || table;
-    const before = ruler ? ruler.nextElementSibling : parent.firstElementChild;
+    const parent = anchor?.parentElement || table.tBodies[0] || table;
+    const before = anchor ? anchor.nextElementSibling : parent.firstElementChild;
     if (before !== row) {
       if (row.parentElement === parent && parent.moveBefore) parent.moveBefore(row, before);
       else parent.insertBefore(row, before);
@@ -223,8 +242,7 @@ export function installBridge(win, dataset) {
       const body = row.parentElement;
       const ordered = Array.from(body.rows).filter(item => item !== row)
         .sort((a, b) => Number(a.getAttribute('abbr')) - Number(b.getAttribute('abbr')));
-      const rulerIndex = ordered.findIndex(item => item.id === 'tr_ruler');
-      ordered.splice(rulerIndex + 1, 0, row);
+      ordered.splice(ordered.indexOf(anchorRow(element)) + 1, 0, row);
       let next = null;
       for (const item of ordered.reverse()) {
         if (item !== row && item.nextSibling !== next) body.insertBefore(item, next);
@@ -263,8 +281,12 @@ export function installBridge(win, dataset) {
     target.addEventListener(type, handler);
     cleanup.push(() => target.removeEventListener(type, handler));
   }
-  const observer = new win.MutationObserver(() => schedule(0));
-  observer.observe(doc.getElementById('imgTbl').parentElement, { childList: true, subtree: true });
+  const observer = new win.MutationObserver(records => {
+    if (records.some(record => record.type === 'childList' || hubRowId?.test(record.target.id))) schedule(0);
+  });
+  observer.observe(doc.getElementById('imgTbl').parentElement, {
+    childList: true, subtree: true, attributeFilter: ['hidden', 'style', 'class'],
+  });
   cleanup.push(() => observer.disconnect());
   const resize = new win.ResizeObserver(() => schedule(0));
   resize.observe(doc.getElementById('imgTbl'));

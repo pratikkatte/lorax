@@ -1,8 +1,8 @@
 # Lorax inside a local UCSC Genome Browser
 
-This prototype inserts an interactive Lorax row below the ruler of UCSC's actual
-`hgTracks` page. It runs on your computer at **http://127.0.0.1:8000**.
-It is a local customization, not a track hub or a new native Kent track type.
+This prototype adds an interactive Lorax viewer to UCSC's actual `hgTracks`
+page. The chromosome 20 dataset is enabled through a standard track hub.
+It runs on your computer at **http://127.0.0.1:8000**.
 
 The active dataset is **1000 Genomes chromosome 20 on GRCh37/hg19**, opening at
 `chr20:30,000,001-30,020,000`. All 5,008 sample tips and 549,517 trees remain in
@@ -12,42 +12,57 @@ testing.
 
 ## Start and stop
 
-From the Lorax repository:
+For an existing UCSC developer vhost, use the [PR bundle and Kent installation instructions](test-server.md).
+To test that same GCP backend from a local Genome Browser, run:
 
 ```bash
 ./integrations/ucsc/dev.sh up
 ```
 
-Prerequisites: running Docker Desktop (Compose v2), Node.js 22.12+ and npm.
-The monorepo's existing `lorax-plugin` sibling is needed when installing the root
-Node dependencies from scratch, as described in the main installation guide.
-The first run builds containers and downloads UCSC software, so allow several
-minutes and several GB of free disk. The UCSC service uses `linux/amd64`, including
-on Apple Silicon; Lorax's backend uses the host's native architecture.
-
-The launcher builds the viewer, checks the configured dataset file,
-starts both services, checks the HTML/bootstrap, records versions under
-`artifacts/`, and prints the dataset URL. Open that URL to see gene annotations and
-the Lorax row. Standard UCSC controls can enable additional annotation tracks.
-Repeated launches reuse the tested container images; the frontend is rebuilt each time.
-Apache's PID/socket directory uses temporary storage and is recreated at startup,
-so stale process IDs from an interrupted Docker session cannot prevent a restart.
+Use Docker Compose v2 with support for the `!reset` tag, Node.js 22.12+ and npm.
+The first run downloads UCSC software and may use several GB of disk. The UCSC
+container uses `linux/amd64`. The launcher stops this project's local Lorax service,
+starts the Genome Browser, checks GCP health and hub registration, and prints
+the test URL. The GCP service reads `1000Genomes/1kg_chr20.trees.tsz`.
 
 ```bash
 ./integrations/ucsc/dev.sh down  # stop; keep datasets, database, and caches
 ./integrations/ucsc/dev.sh logs  # inspect both services
 ./integrations/ucsc/dev.sh test  # focused unit tests and real-browser checks
-./integrations/ucsc/dev.sh rebuild # rebuild images after backend/container changes
+./integrations/ucsc/dev.sh local # use the local Lorax service and dataset.json
+./integrations/ucsc/dev.sh rebuild # rebuild and launch the local-backend variant
 ```
 
 Install the test browser once if needed: `npx playwright install chromium`.
 Do not use `docker compose down -v` unless you intend to discard local UCSC
-sessions/caches. Only the UCSC web port is published, bound to loopback. The Lorax
-backend is reachable through `/api/` on that same origin.
+sessions/caches. Only the UCSC web port is published, bound to loopback.
+The hosted setup uses `/lorax-api/`. The local-backend variant uses `/api/`.
+
+## Activate the chromosome 20 track
+
+[Open the local Genome Browser with the Lorax hub](http://127.0.0.1:8000/cgi-bin/hgTracks?db=hg19&position=chr20%3A30000001-30020000&hubUrl=http%3A%2F%2F127.0.0.1%2Florax%2Fhub%2Fhub.txt&lorax1kgChr20=dense).
+The link opens a covered hg19 interval and enables **Lorax chr20**. In a fresh
+session without the hub, the Genome Browser opens without the viewer.
+
+To connect manually, choose **My Data → Track Hubs → My Hubs**, enter
+`http://127.0.0.1/lorax/hub/hub.txt`, then open hg19 at
+`chr20:30,000,001-30,020,000`. The CGI fetches the hub on port 80 inside the
+UCSC container. Your browser reaches hgTracks on port 8000.
+Use the native **Lorax chr20** visibility menu and **Refresh** to hide or show
+the viewer. **Disconnect** in the Lorax group removes the hub from your session.
+
+The hub's `chr20.bb` is a BED3 bigBed containing one coverage interval,
+`chr20 0 63025520`. The viewer opens beneath that coverage row when UCSC renders
+the hub track named by `hubTrack` in the local dataset configuration. The Lorax
+backend supplies the genealogies. On a stock Genome Browser the hub shows the
+coverage interval alone.
+
+The [dev-server guide](test-server.md) includes the public-backend configuration
+and the activation link format for another UCSC vhost.
 
 ## Automatic CSR loading
 
-Normal startup (`dev.sh up`) enables CSR discovery. Place the artifact directory
+Local-backend startup (`dev.sh local`) enables CSR discovery. Place the artifact directory
 beside the staged source as `<filename>.artifact/`. For 1000 Genomes, the launcher
 also checks `${LORAX_1KG_DIR:-$HOME/.lorax/projects/1000Genomes}` for the matching
 pair. A valid artifact supplies the genealogies. If it is absent or the backend
@@ -75,7 +90,7 @@ repository before starting the browser:
 mkdir -p integrations/ucsc/data/1000Genomes
 cp -p "$HOME/.lorax/projects/1000Genomes/1kg_chr20.trees.tsz" integrations/ucsc/data/1000Genomes/
 cp integrations/ucsc/datasets/1kg-hg19-chr20.json integrations/ucsc/dataset.json
-./integrations/ucsc/dev.sh up
+./integrations/ucsc/dev.sh local
 ```
 
 Both the original and staged file have SHA-256
@@ -103,7 +118,7 @@ To reopen the earlier synthetic demo instead:
 
 ```bash
 cp integrations/ucsc/datasets/demo-hg19-chr2.json integrations/ucsc/dataset.json
-./integrations/ucsc/dev.sh up
+./integrations/ucsc/dev.sh local
 ```
 
 The launcher generates `demo.trees` if that preset is selected and the fixture
@@ -116,8 +131,9 @@ is absent. Switching back uses the chromosome 20 preset command above.
   zooms the genomic axis. UCSC updates after the gesture settles (about 200 ms).
 - Vertical wheel over the trees zooms tree time. Vertical wheel over the time
   axis pans time. These gestures do not change UCSC's genomic position.
-- Use **Show Lorax** above the track table to hide/reopen the viewer. Hiding it
-  removes the iframe and its workers/connection; visibility persists locally.
+- Use the native track visibility control for the chromosome 20 hub. Presets
+  without a `hubTrack` setting (including the synthetic demo) retain the
+  **Show Lorax** checkbox. Hiding the viewer releases its iframe and connection.
 - **Color by** selects a metadata field, grouped by individual, node, or population
   source. Chromosome 20 starts with **Population** (`name`); **Super Population**
   is also available. All samples start enabled. **Legend** explains the colors;
@@ -161,7 +177,10 @@ demonstrates software integration; it is not inferred human ancestry at MCM6.
    (`/data/your-file.trees` inside the backend), `offset`, `length`, optional
    `chromosomeLength`, optional `defaultColorBy` (a metadata field key), and
    `initialPosition` (UCSC's one-based display syntax).
-3. Run `dev.sh up` again and open its printed URL. Existing ARG files are never
+   For a local-only preset, omit `hubTrack`. To use hub activation, update
+   the bundled hub and its coverage file for the new data and set `hubTrack`
+   to the track name in the hub.
+3. Run `dev.sh local` again and open its printed URL. Existing ARG files are never
    overwritten by the fixture generator.
 
 `length` must equal the tree sequence's `sequence_length`. If the file preserves
@@ -183,9 +202,9 @@ is `[0, 1000000)`. Display `chr2:136597196-136634013` therefore maps to local
 
 ## How the integration works
 
-Apache serves `/lorax/`, proxies `/api/` including Socket.IO's WebSocket upgrade,
-and adds one external script to full `hgTracks` HTML responses. AJAX image
-fragments are untouched. The script mounts a same-origin iframe in the track
+Apache serves `/lorax/` and proxies the session and Socket.IO connection to Lorax.
+On a dev vhost the Kent patch adds one external script to full `hgTracks` pages.
+The local mirror inserts the same script using Apache. The script mounts a same-origin iframe in the track
 table and wraps UCSC's `genomePos.set`, `imageV2.afterReload`, and navigation
 hooks. It measures the clipped `sliceDiv` portal, not the wider panning image.
 The adapter also preserves the iframe during UCSC's `dragReorder.sort`: native
@@ -214,8 +233,10 @@ highlights without changing either camera or fetching a new tree layout.
   Other assemblies/chromosomes, reverse/multi-region modes, or any interval
   extending beyond dataset coverage show a placeholder. Partial coverage is
   never stretched to fill the viewport.
-- Local row reordering, UCSC image exports, native track settings, and public
-  UCSC deployment are not supported by this prototype.
+- The native hub track controls visibility and the viewer follows its row.
+  Lorax-specific rendering settings live inside the viewer. UCSC image exports
+  contain the native coverage track. Public UCSC deployment requires installing
+  the browser integration and hosting the backend.
 - The embed includes its own small interaction UI. It does not embed JBrowse or
   the standalone site's full settings, comparison, or export toolbar.
 - Internet access is required: builds use HTTPS/HTTP and rsync (port 873);

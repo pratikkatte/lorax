@@ -1,0 +1,35 @@
+name: UCSC track test bundle
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ucsc-track.yml'
+      - 'integrations/ucsc/**'
+      - 'packages/ucsc-track/**'
+      - 'packages/core/**'
+      - 'packages/website/src/components/info/**'
+      - 'packages/website/src/config/metadataFeatureConfig*'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --workspace @lorax/ucsc-track --workspace @lorax/core --include-workspace-root
+      - run: npm --workspace @lorax/ucsc-track test
+      - run: bash integrations/ucsc/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lorax-ucsc-gcp
+          path: integrations/ucsc/artifacts/lorax-ucsc-gcp.tar.gz
+          if-no-files-found: error

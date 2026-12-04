@@ -1,17 +1,32 @@
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
-import { parsePosition, formatPosition, validateDataset } from '../src/protocol.js';
+import { parsePosition, formatPosition } from '../src/protocol.js';
+import { activeDataset, localBrowserUrl } from '../../../integrations/ucsc/browser-url.mjs';
 
-const dataset = validateDataset(JSON.parse(readFileSync(new URL('../../../integrations/ucsc/dataset.json', import.meta.url))));
-const initial = parsePosition(dataset.initialPosition, dataset.assembly);
-const span = initial.end - initial.start;
-const alternate = { ...initial, start: initial.start + Math.floor(span / 4), end: initial.end - Math.floor(span / 4) };
+let dataset, initial, alternate;
+test.beforeAll(async () => {
+  dataset = await activeDataset();
+  initial = parsePosition(dataset.initialPosition, dataset.assembly);
+  const shift = Math.floor((initial.end - initial.start) / 4);
+  alternate = { ...initial, start: initial.start + shift, end: initial.end - shift };
+});
 function entry(locus = initial) {
-  return '/cgi-bin/hgTracks?' + new URLSearchParams({ db: locus.assembly, position: formatPosition(locus), hideTracks: '1', knownGene: 'pack', ruler: 'dense' });
+  return localBrowserUrl(dataset, formatPosition(locus)).href;
 }
 const compose = fileURLToPath(new URL('../../../integrations/ucsc/compose.yaml', import.meta.url));
+
+async function showTrack(page, visible) {
+  if (dataset.hubTrack) {
+    const select = page.locator(`select[name^="hub_"][name$="_${dataset.hubTrack}"]`).last();
+    await select.selectOption(visible ? 'dense' : 'hide');
+    // The native track controls submit the cart using the page's Refresh button.
+    await page.getByRole('button', { name: 'Refresh', exact: true }).first().click();
+  } else {
+    await page.locator('#lorax-track-toggle').setChecked(visible);
+  }
+  await expect(page.locator('#lorax-track-frame')).toHaveCount(visible ? 1 : 0);
+}
 
 async function viewer(page) {
   await expect(page.locator('#lorax-track-frame')).toHaveCount(1);
@@ -96,8 +111,8 @@ test('metadata colors match the legend; controls preserve navigation and survive
   await synced(page, frame);
   await expect(frame.getByRole('combobox', { name: 'Color by' })).toHaveValue('super_population');
   await expect(frame.getByRole('checkbox', { name: 'Highlight descendants' })).not.toBeChecked();
-  await page.locator('#lorax-track-toggle').uncheck();
-  await page.locator('#lorax-track-toggle').check();
+  await showTrack(page, false);
+  await showTrack(page, true);
   frame = await viewer(page);
   await synced(page, frame);
   await expect(frame.getByRole('combobox', { name: 'Color by' })).toHaveValue('super_population');
@@ -278,11 +293,12 @@ test('UCSC ruler drag selection zooms the embedded viewer', async ({ page }) => 
 });
 
 test('hide/show, reload, and browser history preserve one working row', async ({ page }) => {
-  await page.locator('#lorax-track-toggle').uncheck();
-  await expect(page.locator('#lorax-track-frame')).toHaveCount(0);
+  test.slow(Boolean(dataset.hubTrack), 'Native visibility changes require full hgTracks refreshes.');
+  await showTrack(page, false);
   await page.reload();
-  await expect(page.locator('#lorax-track-toggle')).not.toBeChecked();
-  await page.locator('#lorax-track-toggle').check();
+  await expect(page.locator('#imgTbl')).toBeVisible();
+  await expect(page.locator('#lorax-track-frame')).toHaveCount(0);
+  await showTrack(page, true);
   await synced(page, await viewer(page));
   await page.goto(entry(alternate));
   await synced(page, await viewer(page));
@@ -303,6 +319,7 @@ test('unsupported chromosomes show a placeholder and recover', async ({ page }) 
 });
 
 test('backend disconnection leaves UCSC usable and the track reconnects', async ({ page }) => {
+  test.skip(!dataset.filePath, 'Only the local backend can be stopped by this test.');
   const frame = await viewer(page);
   try {
     execFileSync('docker', ['compose', '-f', compose, 'stop', 'lorax'], { stdio: 'pipe' });

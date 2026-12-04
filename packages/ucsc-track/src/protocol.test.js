@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import dataset from '../../../integrations/ucsc/datasets/demo-hg19-chr2.json';
 import chr20 from '../../../integrations/ucsc/datasets/1kg-hg19-chr20.json';
-import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, datasetCoverage, treeIntervalToLocus } from './protocol.js';
+import hosted from '../../../integrations/ucsc/datasets/1kg-hg19-chr20-gcp.json';
+import { parsePosition, formatPosition, toLocal, fromLocal, unsupportedReason, isMessage, message, viewConfigForGeometry, validateDataset, datasetFileRequest, datasetCoverage, treeIntervalToLocus } from './protocol.js';
 
 describe('UCSC coordinate boundary', () => {
   it('round-trips the screenshot interval without an off-by-one shift', () => {
@@ -42,6 +43,16 @@ describe('UCSC coordinate boundary', () => {
     expect(isMessage({ ...message('ready'), version: 2 }, 'ready')).toBe(false);
     expect(() => validateDataset({ ...dataset, filePath: 'https://example.org/data' })).toThrow();
   });
+  it('sends the hosted project and filename and preserves local file loading', () => {
+    expect(datasetFileRequest(validateDataset(hosted))).toEqual({ project: '1000Genomes', file: '1kg_chr20.trees.tsz' });
+    expect(datasetFileRequest(validateDataset(dataset))).toEqual({ file_path: dataset.filePath });
+    expect(datasetCoverage(hosted)).toEqual(datasetCoverage(chr20));
+  });
+  it.each([{ file: undefined }, { project: '' }, { filePath: '/data/demo.trees' }, { apiBase: '//other.example' }])(
+    'rejects malformed or ambiguous hosted configurations %j', change => {
+      expect(() => validateDataset({ ...hosted, ...change })).toThrow();
+    },
+  );
 });
 
 describe('clicked tree intervals', () => {

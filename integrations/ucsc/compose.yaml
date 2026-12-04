@@ -8,6 +8,8 @@ services:
     ports:
       - "127.0.0.1:8000:80"
     volumes:
+      - ./apache-lorax.conf:/etc/apache2/conf-available/lorax.conf:ro
+      - ./apache-local-api.conf:/etc/apache2/conf-enabled/lorax-backend.conf:ro
       - ../../packages/ucsc-track/dist:/usr/local/apache/htdocs/lorax:ro
       - ./dataset.json:/usr/local/apache/htdocs/lorax-dataset.json:ro
       - ucsc-mysql:/var/lib/mysql

@@ -38,10 +38,23 @@ export function datasetCoverage(dataset) {
   return [Math.max(0, dataset.offset), Math.min(dataset.offset + dataset.length, dataset.chromosomeLength ?? Infinity)];
 }
 
+export function datasetFileRequest(dataset) {
+  if (dataset.filePath !== undefined && dataset.project === undefined && dataset.file === undefined
+    && typeof dataset.filePath === 'string' && dataset.filePath.startsWith('/data/')) {
+    return { file_path: dataset.filePath };
+  }
+  const isName = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value);
+  if (dataset.filePath === undefined && isName(dataset.project) && isName(dataset.file)) {
+    return { project: dataset.project, file: dataset.file };
+  }
+  throw new Error('Configure a Lorax project and file or a mounted dataset filePath.');
+}
+
 export function validateDataset(dataset) {
   if (!dataset || typeof dataset.id !== 'string' || typeof dataset.label !== 'string'
+    || dataset.hubTrack !== undefined && (typeof dataset.hubTrack !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(dataset.hubTrack))
     || typeof dataset.assembly !== 'string' || typeof dataset.chrom !== 'string'
-    || typeof dataset.filePath !== 'string' || !dataset.filePath.startsWith('/data/')
+    || dataset.apiBase !== undefined && (typeof dataset.apiBase !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(dataset.apiBase))
     || dataset.defaultColorBy !== undefined && (typeof dataset.defaultColorBy !== 'string' || !dataset.defaultColorBy.trim())
     || !Number.isSafeInteger(dataset.offset)
     || !Number.isSafeInteger(dataset.length) || dataset.length < 1
@@ -49,6 +62,7 @@ export function validateDataset(dataset) {
     || !Number.isSafeInteger(dataset.offset + dataset.length)) {
     throw new Error('Invalid Lorax dataset configuration. Check integrations/ucsc/dataset.json.');
   }
+  datasetFileRequest(dataset);
   const [start, end] = datasetCoverage(dataset);
   if (end <= start) throw new Error('The Lorax dataset does not overlap the reference chromosome.');
   return dataset;

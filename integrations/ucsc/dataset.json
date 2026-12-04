@@ -1,5 +1,6 @@
 {
   "id": "1kg-hg19-chr20",
+  "hubTrack": "lorax1kgChr20",
   "label": "Lorax — 1000 Genomes chr20 (GRCh37)",
   "assembly": "hg19",
   "chrom": "chr20",

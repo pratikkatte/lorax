@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LoraxProvider, LoraxDeckGL, useLorax, worldToGenomic } from '@lorax/core';
-import { message, isMessage, validGeometry, validateDataset, unsupportedReason, toLocal, fromLocal, sameLocus, treeIntervalToLocus, viewConfigForGeometry, SETTLE_MS } from './protocol.js';
+import { message, isMessage, validGeometry, validateDataset, datasetFileRequest, unsupportedReason, toLocal, fromLocal, sameLocus, treeIntervalToLocus, viewConfigForGeometry, SETTLE_MS } from './protocol.js';
 import { initialColorBy } from './interactionUtils.js';
 import { useTrackInteractions } from './useTrackInteractions.jsx';
 import { InteractionUI } from './InteractionUI.jsx';
@@ -49,7 +49,7 @@ function Track({ packet }) {
     fittedY.current = false;
     const initial = toLocal(latest.current.locus, dataset);
     queryFile({
-      file_path: dataset.filePath,
+      ...datasetFileRequest(dataset),
       ...(initial ? { genomiccoordstart: initial[0], genomiccoordend: initial[1] } : {}),
     }).then(result => {
       if (cancelled) return;
@@ -59,7 +59,7 @@ function Track({ packet }) {
       setLoaded(true);
     }).catch(e => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
-  }, [isConnected, loraxSid, queryFile, handleConfigUpdate, dataset.id, dataset.filePath, dataset.length, retry]);
+  }, [isConnected, loraxSid, queryFile, handleConfigUpdate, dataset.id, dataset.filePath, dataset.project, dataset.file, dataset.length, retry]);
 
   useEffect(() => {
     window.clearTimeout(gestureTimer.current);
@@ -190,7 +190,7 @@ function Track({ packet }) {
       treeLayersEnabled
     /></div>}
     {(!isConnected || !loaded || treeLoading) && <div className="loading" role="status">
-      {!isConnected ? 'Connecting to Lorax… If the backend is stopped, restart it; the track reconnects automatically.' : !loaded ? 'Loading ARG…' : 'Loading genealogies…'}
+      {!isConnected ? 'Connecting to Lorax…' : !loaded ? 'Loading ARG…' : 'Loading genealogies…'}
     </div>}
   </>;
 }
@@ -215,8 +215,8 @@ function App() {
   }, []);
   if (error) return <div className="notice" role="alert">{error}</div>;
   if (!packet) return <div className="notice">Waiting for the UCSC track display…</div>;
-  return <ViewerBoundary key={packet.dataset.id}>
-    <LoraxProvider apiBase="/api" isProd enableConfig enableMetadataFilter urlSyncEnabled={false}>
+  return <ViewerBoundary key={JSON.stringify([packet.dataset.id, packet.dataset.apiBase])}>
+    <LoraxProvider apiBase={packet.dataset.apiBase ?? '/api'} isProd enableConfig enableMetadataFilter urlSyncEnabled={false}>
       <Track packet={packet} />
     </LoraxProvider>
   </ViewerBoundary>;

@@ -1,0 +1,14 @@
+services:
+  ucsc:
+    depends_on: !reset {}
+    volumes:
+      - ./datasets/1kg-hg19-chr20-gcp.json:/usr/local/apache/htdocs/lorax-dataset.json:ro
+      - ./apache-gcp.conf:/etc/apache2/conf-enabled/lorax-backend.conf:ro
+    environment:
+      LORAX_CA_FILE: /etc/ssl/certs/ca-certificates.crt
+    # Also support the already-built local UCSC image with mod_ssl installed but disabled.
+    command: ["/bin/sh", "-ec", "a2enmod ssl && apache2ctl configtest && mkdir -p /run/apache2/socks && exec /sbin/my_init"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/lorax-dataset.json >/dev/null && MYSQL_PWD=access mysql --no-defaults -ureadonly -e 'SELECT 1' >/dev/null"]
+  lorax:
+    profiles: ["local-backend"]

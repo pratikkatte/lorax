@@ -118,4 +118,35 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     toggle.dispatchEvent(new Event('change'));
     expect(document.querySelectorAll('#lorax-track-frame')).toHaveLength(1);
   });
+  it('follows only the configured visible hub row across in-place track updates', () => {
+    bridge.destroy();
+    // An old local opt-in cannot enable a disconnected hub, and a saved
+    // checkbox opt-out cannot override an explicit native show.
+    localStorage.setItem('lorax.ucsc.visible', 'true');
+    const body = document.querySelector('#imgTbl tbody');
+    const native = body.insertRow();
+    native.id = 'tr_hub_17_otherLorax';
+    bridge = installBridge(window, { ...dataset, hubTrack: 'loraxDemo' });
+    const update = () => { window.imageV2.afterReload(); vi.advanceTimersByTime(1); };
+    expect(bridge.getState().enabled).toBe(false);
+    expect(document.querySelector('#lorax-track-toggle, #lorax-track-frame')).toBeNull();
+    localStorage.setItem('lorax.ucsc.visible', 'false');
+    native.id = 'tr_hub_17_loraxDemo';
+    update();
+    const frame = document.getElementById('lorax-track-frame');
+    expect(native.nextElementSibling).toBe(frame.closest('tr'));
+    window.dragReorder.sort([body.parentElement]);
+    update();
+    expect(document.getElementById('lorax-track-frame')).toBe(frame);
+    native.hidden = true;
+    update();
+    expect(bridge.getState().enabled).toBe(false);
+    expect(document.getElementById('lorax-track-frame')).toBeNull();
+    native.hidden = false;
+    update();
+    expect(document.querySelectorAll('#lorax-track-frame')).toHaveLength(1);
+    native.remove();
+    update();
+    expect(document.getElementById('lorax-track-frame')).toBeNull();
+  });
 });

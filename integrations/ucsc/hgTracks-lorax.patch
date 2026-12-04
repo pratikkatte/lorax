@@ -1,0 +1,12 @@
+diff --git a/src/hg/hgTracks/hgTracks.c b/src/hg/hgTracks/hgTracks.c
+--- a/src/hg/hgTracks/hgTracks.c
++++ b/src/hg/hgTracks/hgTracks.c
+@@ -15896,6 +15896,8 @@
+     {
+     // Write out includes for css and js files
+     hWrites(commonCssStyles());
++    if (cfgOptionBooleanDefault("loraxTrack", FALSE))
++        hPrintf("<script defer src=\"/lorax/ucsc-bridge.js\"></script>\n");
+     jsIncludeFile("mousetrap.min.js", NULL);
+     jsIncludeFile("jquery.js", NULL);
+     jsIncludeFile("jquery-ui.js", NULL);

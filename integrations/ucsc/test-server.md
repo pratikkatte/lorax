@@ -1,0 +1,41 @@
+# Test the Lorax track on a UCSC dev vhost
+
+The bundle contains a compiled viewer and a standard hg19 track hub. The existing
+Lorax service on GCP, `https://api.lorax.in`, serves the tree data for
+`1000Genomes/1kg_chr20.trees.tsz`. UCSC serves the viewer and forwards its
+session and WebSocket requests. The dev host needs outbound HTTPS to that API.
+
+1. Download the **lorax-ucsc-gcp** artifact from the Lorax PR's **UCSC track
+   test bundle** workflow. Extract the downloaded ZIP and then
+   `tar -xzf lorax-ucsc-gcp.tar.gz`. From a Lorax checkout the same archive
+   is produced by `bash integrations/ucsc/package.sh` after installing the
+   track's npm dependencies.
+2. In a Kent checkout, run `git apply --check /path/to/lorax-track/hgTracks-lorax.patch`
+   followed by `git apply /path/to/lorax-track/hgTracks-lorax.patch`. Build and
+   install `hgTracks` in the usual developer sandbox. Set `loraxTrack=on` in
+   the test CGI's `hg.conf`. The switch defaults to off.
+3. Copy the extracted `htdocs/lorax/` directory to `/lorax/` under the test
+   vhost's document root and `htdocs/lorax-dataset.json` to its root. Set the
+   contact in `lorax/hub/hub.txt` to the maintainer's email before sharing the hub.
+4. In that **test vhost**, set `Define LORAX_CA_FILE /path/to/system-ca-bundle`
+   and `Include /path/to/lorax-track/apache-gcp.conf`. Typical CA bundle paths are
+   `/etc/pki/tls/certs/ca-bundle.crt` on RHEL and `/etc/ssl/certs/ca-certificates.crt`
+   on Debian. The config uses Apache 2.4.47+ and modules `ssl`, `proxy`,
+   `proxy_http`, `headers` and `setenvif`. Check the Apache configuration and
+   reload it using the site's normal procedure.
+5. Open `/lorax-api/health` on the vhost and check for `"ok":true`. In the
+   Genome Browser, choose **My Data → Track Hubs → My Hubs** and add
+   `https://YOUR-TEST-VHOST/lorax/hub/hub.txt`. Choose **hg19**, then go to
+   `chr20:30,000,001-30,020,000`. The CGI must also be able to read that hub URL.
+   The equivalent single-click path on the same vhost is
+   `/cgi-bin/hgTracks?db=hg19&position=chr20%3A30000001-30020000&hubUrl=https://YOUR-TEST-VHOST/lorax/hub/hub.txt&lorax1kgChr20=dense`.
+
+The **Lorax chr20** row should show trees aligned with the UCSC ruler. Pan or
+zoom, click an edge to see its details, then set the track to **Hide** and click
+**Refresh**. Set it back to **Dense** to reopen it. **Disconnect** removes the hub.
+
+If you see only the coverage bar, check that `hgTracks` loaded
+`/lorax/ucsc-bridge.js` and that `/lorax-dataset.json` is reachable. If the
+viewer stays on “Connecting to Lorax”, check that `POST /lorax-api/init-session`
+returns 200 and the WebSocket to `/lorax-api/socket.io/` upgrades with HTTP 101.
+To switch off the integration on this host, set `loraxTrack=off` in its `hg.conf`.
