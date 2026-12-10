@@ -7,6 +7,9 @@ hub settings to that script.
 
 ## Install the UCSC changes
 
+**Requires edits to two UCSC C files and the JavaScript makefile, plus the new
+bridge file. Rebuild and install `hgTracks` and its JavaScript after running the installer.**
+
 1. Unpack the test bundle and run
    `python3 ucsc/install.py /path/to/kent`. The installer adds the bridge include,
    exports the two hub settings, and registers the bridge in the JavaScript build.
@@ -25,6 +28,37 @@ hub settings to that script.
 The hosted setup requires no Lorax Apache directives, API proxy, local viewer
 directory, or site-wide `lorax-dataset.json`. UCSC itself continues using its
 existing web server. The script also works when no Lorax hub is connected.
+
+### Exact source changes
+
+The installer applies these edits and copies `ucsc/loraxUcsc.js` to
+`src/hg/js/loraxUcsc.js` in the kent checkout.
+
+**`src/hg/hgTracks/hgTracks.c`** loads the bridge.
+
+```diff
+ jsIncludeFile("hgTracks.js", NULL);
++jsIncludeFile("loraxUcsc.js", NULL);
+```
+
+**`src/hg/hgTracks/imageV2.c`** exposes the hub settings to JavaScript.
+Add this inside `jsonTdbSettingsBuild`, before `// Close with some standard vars`.
+
+```c
+char *loraxConfigUrl = trackDbSetting(track->tdb, "loraxConfigUrl");
+char *loraxViewerUrl = trackDbSetting(track->tdb, "loraxViewerUrl");
+if (loraxConfigUrl != NULL)
+    jsonObjectAdd(ele, "loraxConfigUrl", newJsonString(loraxConfigUrl));
+if (loraxViewerUrl != NULL)
+    jsonObjectAdd(ele, "loraxViewerUrl", newJsonString(loraxViewerUrl));
+```
+
+**`src/hg/js/makefile`** includes the bridge in JavaScript installation.
+
+```diff
+-SYMLINKED_FILES=${UCSC_JS_FILES} ${JQUERY_FILES}
++SYMLINKED_FILES=${UCSC_JS_FILES} ${JQUERY_FILES} loraxUcsc.js
+```
 
 ## Connect the hub
 
