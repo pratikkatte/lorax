@@ -31,7 +31,8 @@ export function useSession({ apiBase, sessionOverride = null }) {
     initSessionPromiseRef.current = (async () => {
       try {
         // Check localStorage for existing session
-        const storedSid = localStorage.getItem(SESSION_KEY);
+        let storedSid = null;
+        try { storedSid = localStorage.getItem(SESSION_KEY); } catch { /* Embedded storage can be blocked. */ }
         if (storedSid) {
           sidRef.current = storedSid;
           setLoraxSid(storedSid);
@@ -41,7 +42,7 @@ export function useSession({ apiBase, sessionOverride = null }) {
         if (sid) {
           sidRef.current = sid;
           setLoraxSid(sid);
-          localStorage.setItem(SESSION_KEY, sid);
+          try { localStorage.setItem(SESSION_KEY, sid); } catch { /* The in-memory SID is sufficient. */ }
           return sid;
         } else {
           console.warn("No SID received during session init");
@@ -59,7 +60,7 @@ export function useSession({ apiBase, sessionOverride = null }) {
   }, [apiBase, sessionOverride]);
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem(SESSION_KEY);
+    try { localStorage.removeItem(SESSION_KEY); } catch { /* Storage is optional. */ }
     sidRef.current = null;
     setLoraxSid(null);
     initSessionPromiseRef.current = null;

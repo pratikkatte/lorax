@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
-  timeout: 120_000,
+  timeout: process.env.LORAX_UCSC_HOSTED === '1' ? 240_000 : 120_000,
   expect: { timeout: 60_000 },
   workers: 1,
   retries: 0,

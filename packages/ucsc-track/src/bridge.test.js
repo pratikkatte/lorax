@@ -18,7 +18,7 @@ describe('UCSC adapter lifecycle and synchronization', () => {
       <tr id="tr_gene" class="imgOrd"><td>Gene</td></tr>
     </tbody></table></div>`;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
-      return this.classList.contains('sliceDiv') ? { left: 180, width: 840 } : { left: 20, width: 1000 };
+      return this.classList.contains('sliceDiv') ? { left: 180, width: 840 } : { left: 20, top: 0, width: 1000, height: 360 };
     });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     window.hgTracks = { windows: [{}], virtModeType: 'default' };
@@ -71,7 +71,7 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     for (let i = 0; i < 5; i++) { window.imageV2.afterReload(); vi.advanceTimersByTime(1); }
     expect(document.querySelectorAll('#lorax-track-row')).toHaveLength(1);
     expect(document.getElementById('lorax-track-frame')).toBe(originalFrame);
-    expect(posted).toHaveBeenCalledTimes(1);
+    expect(posted.mock.calls.filter(([data]) => data.type === 'set-locus')).toHaveLength(1);
   });
   it('observes buffered pans with no server request and sends no echo', () => {
     window.genomePos.set('chr2:136600001-136610000');
@@ -101,6 +101,35 @@ describe('UCSC adapter lifecycle and synchronization', () => {
     receive(data, window.location.origin, window);
     receive({ ...data, revision: -1 });
     expect(navigateSpy).not.toHaveBeenCalled();
+  });
+  it('synchronizes only with the configured remote viewer and exact native track', () => {
+    bridge.destroy();
+    const otherHub = document.createElement('tr');
+    otherHub.id = `tr_hub_17_${autosomes.hubTrack}`;
+    document.getElementById(hubRowId).before(otherHub);
+    bridge = installBridge(window, { ...autosomes, nativeTrack: `hub_1_${autosomes.hubTrack}` }, 'https://api.lorax.in/lorax/index.html');
+    const frame = document.getElementById('lorax-track-frame');
+    expect(frame.closest('tr').previousElementSibling.id).toBe(hubRowId);
+    expect(new URL(frame.src).searchParams.get('parentOrigin')).toBe(window.location.origin);
+    posted = vi.spyOn(frame.contentWindow, 'postMessage');
+    receive(message('ready'));
+    expect(posted).not.toHaveBeenCalled();
+    receive(message('ready'), 'https://api.lorax.in');
+    expect(posted.mock.lastCall[1]).toBe('https://api.lorax.in');
+    const target = { ...bridge.getState().locus, start: 136610000, end: 136620000 };
+    const data = message('navigate', { revision: bridge.getState().revision, locus: target });
+    receive(data, window.location.origin);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    receive(data, 'https://api.lorax.in');
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+  });
+  it('sends visible frame bounds when the parent viewport clips a remote iframe', () => {
+    const revision = bridge.getState().revision;
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(520);
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(1);
+    expect(posted.mock.lastCall[0].bounds).toEqual({ left: 0, top: 0, right: 500, bottom: 360 });
+    expect(bridge.getState().revision).toBe(revision);
   });
   it('serializes requests and retains only the latest pending Lorax gesture', () => {
     request(136610000);

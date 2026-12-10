@@ -16,3 +16,5 @@ bigDataUrl autosomes.bb
 html about.html
 visibility dense
 onlyVisibility dense
+loraxConfigUrl https://api.lorax.in/lorax/datasets/1kg-hg19.json
+loraxViewerUrl https://api.lorax.in/lorax/index.html

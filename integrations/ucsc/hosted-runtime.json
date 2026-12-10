@@ -1,0 +1,107 @@
+{
+  "tested_at": "2026-12-08T17:56:28.524569-08:00",
+  "scope": {
+    "assembly": "hg19",
+    "project": "1000Genomes",
+    "visible_lorax_tracks": 1,
+    "chromosome_map_entries": 22
+  },
+  "deployment": {
+    "hub_url": "https://api.lorax.in/lorax/hub/hub.txt",
+    "viewer_url": "https://api.lorax.in/lorax/index.html",
+    "bundle_url": "https://api.lorax.in/lorax/lorax-ucsc-gcp.tar.gz",
+    "bucket": "lorax-website",
+    "url_map": "lorax-loadbalancer",
+    "path_matcher": "path-matcher-2",
+    "static_path_rule": "/lorax/*",
+    "api_backend_restarted": false,
+    "ucsc_source_installation_required": true
+  },
+  "checks": {
+    "unit_tests_passed": 65,
+    "unique_browser_cases_passed": 17,
+    "browser_cases": {
+      "existing_interaction_and_navigation": 10,
+      "hub_lifecycle": 2,
+      "remote_origin_and_blocked_storage": 2,
+      "chromosomes_1_22_and_switching": 3
+    },
+    "hub_check": "Passed with the HTTPS trackDb specification and extra-settings.txt",
+    "legacy_apache_lorax_includes_enabled_in_test": false,
+    "direct_gcp_requests_verified": true,
+    "resolved_findings": [
+      "Keep hub settings inside the track stanza",
+      "Send visible frame bounds across origins",
+      "Retry transient configuration connection failures",
+      "Allow time for repeated full hgTracks refreshes in hosted tests"
+    ],
+    "public_bundle_bytes_match": true,
+    "public_viewer_bytes_match": true,
+    "api_health": {
+      "ok": true,
+      "redis": true
+    }
+  },
+  "performance": {
+    "interval": "chr20:30000001-30020000",
+    "pan_interval": "chr20:30005001-30025000",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "original_samples_ms": [
+      {
+        "initialMs": 29017,
+        "panMs": 25871
+      },
+      {
+        "initialMs": 34260,
+        "panMs": 27190
+      },
+      {
+        "initialMs": 33654,
+        "panMs": 21189
+      }
+    ],
+    "hosted_samples_ms": [
+      {
+        "initialMs": 33879,
+        "panMs": 27509
+      },
+      {
+        "initialMs": 31715,
+        "panMs": 21279
+      },
+      {
+        "initialMs": 31619,
+        "panMs": 24358
+      }
+    ],
+    "original_median_ms": {
+      "initialMs": 33654,
+      "panMs": 25871
+    },
+    "hosted_median_ms": {
+      "initialMs": 31715,
+      "panMs": 24358
+    },
+    "notes": "Three local samples per mode, including backend tree loading and rendering. Baseline samples were collected while the isolated UCSC source build was running. Treat this comparison as indicative."
+  },
+  "ucsc_runtime": {
+    "version": "v502",
+    "source_url": "https://hgdownload.soe.ucsc.edu/admin/jksrc.v502.zip",
+    "source_sha256": "b4d6273727f946141fb1c1a55636a25d869e9dae9fbcb85ee181d372c41ce8ec",
+    "compiled_binary_sha256": "3efc5df301befc6f3c4203a3d8faec36df0646fc18c059c0e2a3657e7621e65f",
+    "local_build_options": {
+      "USE_HAL": 0,
+      "USE_HIC": 0
+    }
+  },
+  "lorax_base_commit": "08e36f28628ef738fa5c961d75b1cf46389848e0",
+  "bridge_sha256": "068d178e9e83fdbf450b70205f64eacee49a237bbfd824ee4dedff396a2139f0",
+  "bundle_sha256": "11ca4fd73cd95d3b1e10cf7b9850814034be6809a538c141a7ab09e2bb06727f",
+  "deferred": [
+    "Simultaneous Lorax tracks",
+    "Publishing hg38 data"
+  ]
+}

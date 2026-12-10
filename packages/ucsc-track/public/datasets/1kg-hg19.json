@@ -1,0 +1,124 @@
+{
+  "id": "1kg-hg19",
+  "hubTrack": "lorax1kgChr20",
+  "label": "Lorax \u2014 1000 Genomes (GRCh37)",
+  "assembly": "hg19",
+  "apiBase": "https://api.lorax.in",
+  "project": "1000Genomes",
+  "offset": -1,
+  "initialPosition": "chr20:30000001-30020000",
+  "defaultColorBy": "name",
+  "chromosomes": {
+    "chr1": {
+      "file": "1kg_chr1.trees.tsz",
+      "length": 249250623,
+      "chromosomeLength": 249250621
+    },
+    "chr2": {
+      "file": "1kg_chr2.trees.tsz",
+      "length": 243199375,
+      "chromosomeLength": 243199373
+    },
+    "chr3": {
+      "file": "1kg_chr3.trees.tsz",
+      "length": 198022432,
+      "chromosomeLength": 198022430
+    },
+    "chr4": {
+      "file": "1kg_chr4.trees.tsz",
+      "length": 191154278,
+      "chromosomeLength": 191154276
+    },
+    "chr5": {
+      "file": "1kg_chr5.trees.tsz",
+      "length": 180915262,
+      "chromosomeLength": 180915260
+    },
+    "chr6": {
+      "file": "1kg_chr6.trees.tsz",
+      "length": 171115069,
+      "chromosomeLength": 171115067
+    },
+    "chr7": {
+      "file": "1kg_chr7.trees.tsz",
+      "length": 159138665,
+      "chromosomeLength": 159138663
+    },
+    "chr8": {
+      "file": "1kg_chr8.trees.tsz",
+      "length": 146364024,
+      "chromosomeLength": 146364022
+    },
+    "chr9": {
+      "file": "1kg_chr9.trees.tsz",
+      "length": 141213433,
+      "chromosomeLength": 141213431
+    },
+    "chr10": {
+      "file": "1kg_chr10.trees.tsz",
+      "length": 135534749,
+      "chromosomeLength": 135534747
+    },
+    "chr11": {
+      "file": "1kg_chr11.trees.tsz",
+      "length": 135006518,
+      "chromosomeLength": 135006516
+    },
+    "chr12": {
+      "file": "1kg_chr12.trees.tsz",
+      "length": 133851897,
+      "chromosomeLength": 133851895
+    },
+    "chr13": {
+      "file": "1kg_chr13.trees.tsz",
+      "length": 115169880,
+      "chromosomeLength": 115169878
+    },
+    "chr14": {
+      "file": "1kg_chr14.trees.tsz",
+      "length": 107349542,
+      "chromosomeLength": 107349540
+    },
+    "chr15": {
+      "file": "1kg_chr15.trees.tsz",
+      "length": 102531394,
+      "chromosomeLength": 102531392
+    },
+    "chr16": {
+      "file": "1kg_chr16.trees.tsz",
+      "length": 90354755,
+      "chromosomeLength": 90354753
+    },
+    "chr17": {
+      "file": "1kg_chr17.trees.tsz",
+      "length": 81195212,
+      "chromosomeLength": 81195210
+    },
+    "chr18": {
+      "file": "1kg_chr18.trees.tsz",
+      "length": 78077250,
+      "chromosomeLength": 78077248
+    },
+    "chr19": {
+      "file": "1kg_chr19.trees.tsz",
+      "length": 59128985,
+      "chromosomeLength": 59128983
+    },
+    "chr20": {
+      "file": "1kg_chr20.trees.tsz",
+      "length": 63025522,
+      "chromosomeLength": 63025520
+    },
+    "chr21": {
+      "file": "1kg_chr21.trees.tsz",
+      "length": 48129897,
+      "chromosomeLength": 48129895
+    },
+    "chr22": {
+      "file": "1kg_chr22.trees.tsz",
+      "length": 51304568,
+      "chromosomeLength": 51304566
+    }
+  },
+  "version": "1"
+}

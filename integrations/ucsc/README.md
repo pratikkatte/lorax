@@ -10,8 +10,13 @@ The optional local backend reads [dataset.json](dataset.json), which defaults to
 
 ## Start and stop
 
+The hosted integration serves the hub and viewer from GCP and uses UCSC's
+normal JavaScript build. It preserves the inline viewer and its synchronized
+navigation. The Docker launcher below retains the earlier Apache-based setup
+as a local regression environment.
+
 For an existing UCSC developer vhost, download [the GCP test bundle](artifacts/lorax-ucsc-gcp.tar.gz)
-and follow the [Apache setup instructions](test-server.md).
+and follow the [hosted setup instructions](test-server.md).
 To test that same GCP backend from a local Genome Browser, run:
 
 ```bash
@@ -196,7 +201,7 @@ The provider's `urlSyncEnabled={false}` leaves the frame/host URLs alone while
 keeping coordinate calculation enabled.
 
 Version 1 messages use channel `lorax-ucsc`: `ready`, `set-locus` (dataset,
-geometry, chromosome locus, revision), and `navigate` (locus, revision). Both
+geometry, chromosome locus, revision), `set-viewport` (visible frame bounds), and `navigate` (locus, revision). Both
 sides check origin and sender window. The bridge rejects unsupported loci and
 stale revisions, suppresses echoes, and coalesces pending Lorax navigation while
 UCSC is loading. `window.loraxUcsc.getState()` and the iframe's

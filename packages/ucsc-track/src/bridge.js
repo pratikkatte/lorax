@@ -4,13 +4,16 @@ const ROW_ID = 'lorax-track-row';
 const CONTROL_ID = 'lorax-track-control';
 const FRAME_ID = 'lorax-track-frame';
 
-export function installBridge(win, config) {
+export function installBridge(win, config, viewerAddress = '/lorax/index.html') {
+  const viewerUrl = new URL(viewerAddress, win.location.href);
+  if (viewerUrl.origin !== win.location.origin) viewerUrl.searchParams.set('parentOrigin', win.location.origin);
   const doc = win.document;
   const cleanup = [];
   let frame = null;
   let ready = false;
   let revision = 0;
   let lastKey = '';
+  let lastViewportKey = '';
   let timer;
   let requestTimer;
   let busy = false;
@@ -21,7 +24,7 @@ export function installBridge(win, config) {
   let destroyed = false;
   // UCSC assigns the numeric hub ID per installation. Its native row exists
   // when the user has connected the hub and made this specific track visible.
-  const hubRowId = config.hubTrack && new RegExp(`^tr_hub_[0-9]+_${config.hubTrack}$`);
+  const hubRowId = config.hubTrack && new RegExp(config.nativeTrack ? `^tr_${config.nativeTrack}$` : `^tr_hub_[0-9]+_${config.hubTrack}$`);
   let enabled = !hubRowId;
   if (!hubRowId) {
     try { enabled = win.localStorage.getItem('lorax.ucsc.visible') !== 'false'; } catch { /* storage is optional */ }
@@ -54,11 +57,29 @@ export function installBridge(win, config) {
     return validGeometry(value) ? value : null;
   }
 
+  function sendViewport() {
+    if (!ready || !frame || !enabled || destroyed) return;
+    const rect = frame.getBoundingClientRect();
+    const visibleBounds = {
+      left: Math.max(0, Math.min(rect.width, -rect.left)),
+      top: Math.max(0, Math.min(rect.height, -rect.top)),
+      right: Math.max(0, Math.min(rect.width, win.innerWidth - rect.left)),
+      bottom: Math.max(0, Math.min(rect.height, win.innerHeight - rect.top)),
+    };
+    visibleBounds.right = Math.max(visibleBounds.left, visibleBounds.right);
+    visibleBounds.bottom = Math.max(visibleBounds.top, visibleBounds.bottom);
+    const key = JSON.stringify(visibleBounds);
+    if (key === lastViewportKey) return;
+    lastViewportKey = key;
+    frame.contentWindow.postMessage(message('set-viewport', { bounds: visibleBounds }), viewerUrl.origin);
+  }
+
   function sendLocus(force = false) {
     if (!ready || !frame || !enabled || destroyed) return;
     const current = locus();
     const bounds = geometry();
     if (!bounds) return;
+    sendViewport();
     const key = JSON.stringify({ locus: current, geometry: bounds });
     if (!force && key === lastKey) return;
     lastKey = key;
@@ -67,13 +88,14 @@ export function installBridge(win, config) {
     const caption = doc.getElementById('lorax-active-chrom');
     const chromLabel = selected ? ` · ${selected.chrom}` : '';
     if (caption && caption.textContent !== chromLabel) caption.textContent = chromLabel;
-    frame.contentWindow.postMessage(message('set-locus', { locus: current, geometry: bounds, dataset: selected, revision }), win.location.origin);
+    frame.contentWindow.postMessage(message('set-locus', { locus: current, geometry: bounds, dataset: selected, revision }), viewerUrl.origin);
   }
 
   function schedule(delay = SETTLE_MS) {
     win.clearTimeout(timer);
     timer = win.setTimeout(() => {
       ensureRow();
+      sendViewport();
       if (!busy && !hostDragging) sendLocus();
     }, delay);
   }
@@ -166,6 +188,7 @@ export function installBridge(win, config) {
     if (!row) {
       ready = false;
       lastKey = '';
+      lastViewportKey = '';
       row = doc.createElement('tr');
       row.id = ROW_ID;
       // Do not participate in UCSC image handlers or the trackDb/reorder registry.
@@ -191,7 +214,8 @@ export function installBridge(win, config) {
       frame = doc.createElement('iframe');
       frame.id = FRAME_ID;
       frame.title = 'Interactive Lorax ancestral recombination graph track';
-      frame.src = '/lorax/index.html';
+      frame.referrerPolicy = 'origin';
+      frame.src = viewerUrl.href;
       frame.style.cssText = 'display:block;width:100%;height:360px;border:0;background:white';
       cell.append(header, frame);
       row.append(cell);
@@ -217,7 +241,7 @@ export function installBridge(win, config) {
   }
 
   function onMessage(event) {
-    if (event.origin !== win.location.origin || event.source !== frame?.contentWindow) return;
+    if (event.origin !== viewerUrl.origin || event.source !== frame?.contentWindow) return;
     if (isMessage(event.data, 'ready')) {
       ready = true;
       sendLocus(true);
@@ -293,6 +317,13 @@ export function installBridge(win, config) {
     target.addEventListener(type, handler);
     cleanup.push(() => target.removeEventListener(type, handler));
   }
+  const onViewport = () => schedule(0);
+  win.addEventListener('resize', onViewport);
+  win.addEventListener('scroll', onViewport, true);
+  cleanup.push(() => {
+    win.removeEventListener('resize', onViewport);
+    win.removeEventListener('scroll', onViewport, true);
+  });
   const observer = new win.MutationObserver(records => {
     if (records.some(record => record.type === 'childList' || hubRowId?.test(record.target.id))) schedule(0);
   });

@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { LoraxProvider, LoraxDeckGL, useLorax, worldToGenomic } from '@lorax/core';
 import { message, isMessage, validGeometry, validateDataset, datasetFileRequest, unsupportedReason, toLocal, fromLocal, sameLocus, treeIntervalToLocus, viewConfigForGeometry, SETTLE_MS } from './protocol.js';
+import { parentOrigin, validVisibleBounds } from './protocol.js';
 import { initialColorBy } from './interactionUtils.js';
 import { useTrackInteractions } from './useTrackInteractions.jsx';
 import { InteractionUI } from './InteractionUI.jsx';
 import { interactionDiagnostics, interactionTargets } from './diagnostics.js';
 import './style.css';
+
+let hostOrigin;
+try { hostOrigin = parentOrigin(window.location, document.referrer); } catch { hostOrigin = null; }
 
 class ViewerBoundary extends React.Component {
   state = { error: null };
@@ -18,7 +22,7 @@ class ViewerBoundary extends React.Component {
   }
 }
 
-function Track({ packet }) {
+function Track({ packet, visibleBounds }) {
   const { queryFile, handleConfigUpdate, isConnected, loraxSid, globalBpPerUnit, tsconfig } = useLorax();
   const deckRef = useRef(null);
   const latest = useRef(packet);
@@ -104,7 +108,7 @@ function Track({ packet }) {
       if (!next || sameLocus(next, current.locus)) return;
       // Snap the local camera to the same legal integer interval sent to UCSC.
       deckRef.current?.setGenomicCoords(toLocal(next, current.dataset));
-      window.parent.postMessage(message('navigate', { locus: next, revision: currentRevision }), window.location.origin);
+      window.parent.postMessage(message('navigate', { locus: next, revision: currentRevision }), hostOrigin);
     }, SETTLE_MS);
   }, [cameraLocus]);
 
@@ -131,7 +135,7 @@ function Track({ packet }) {
     window.clearTimeout(gestureTimer.current);
     deckRef.current?.setGenomicCoords(toLocal(target, current.dataset));
     if (!sameLocus(target, current.locus)) {
-      window.parent.postMessage(message('navigate', { locus: target, revision: current.revision }), window.location.origin);
+      window.parent.postMessage(message('navigate', { locus: target, revision: current.revision }), hostOrigin);
     }
   }, [loaded]);
 
@@ -172,7 +176,7 @@ function Track({ packet }) {
   if (reason) return <div className="notice" role="status">{reason}</div>;
   if (error) return <div className="notice" role="alert">{error} <button onClick={() => setRetry(value => value + 1)}>Retry</button></div>;
   return <>
-    <InteractionUI state={interactions} enabled={loaded && isConnected}
+    <InteractionUI state={interactions} enabled={loaded && isConnected} visibleBounds={visibleBounds}
       filterProps={{ visibleTrees, treeColors, setTreeColors, hoveredTreeIndex, setHoveredTreeIndex }} />
     {loaded && <div className="track-canvas" onPointerLeave={interactions.clearTooltip}><LoraxDeckGL
       ref={deckRef}
@@ -200,11 +204,20 @@ function Track({ packet }) {
 }
 
 function App() {
+  const [visibleBounds, setVisibleBounds] = useState(null);
   const [packet, setPacket] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
+    if (!hostOrigin) { setError('Cannot verify the UCSC embedding page.'); return; }
     const receive = event => {
-      if (event.source !== window.parent || event.origin !== window.location.origin || !isMessage(event.data, 'set-locus')) return;
+      if (event.source !== window.parent || event.origin !== hostOrigin) return;
+      if (isMessage(event.data, 'set-viewport')) {
+        if (validVisibleBounds(event.data.bounds, window.innerWidth, window.innerHeight)) {
+          setVisibleBounds(event.data.bounds);
+        }
+        return;
+      }
+      if (!isMessage(event.data, 'set-locus')) return;
       const data = event.data;
       if (!validGeometry(data.geometry) || !Number.isSafeInteger(data.revision)) return;
       try {
@@ -214,7 +227,7 @@ function App() {
       } catch (e) { setError(e.message); }
     };
     window.addEventListener('message', receive);
-    window.parent.postMessage(message('ready'), window.location.origin);
+    window.parent.postMessage(message('ready'), hostOrigin);
     return () => window.removeEventListener('message', receive);
   }, []);
   if (error) return <div className="notice" role="alert">{error}</div>;
@@ -222,7 +235,7 @@ function App() {
   if (!packet.dataset) return <div className="notice" role="status">This Lorax track has no dataset for {packet.locus ? `${packet.locus.chrom} (${packet.locus.assembly})` : 'this region'}.</div>;
   return <ViewerBoundary key={JSON.stringify([packet.dataset.id, packet.dataset.apiBase])}>
     <LoraxProvider apiBase={packet.dataset.apiBase ?? '/api'} isProd enableConfig enableMetadataFilter urlSyncEnabled={false}>
-      <Track packet={packet} />
+      <Track packet={packet} visibleBounds={visibleBounds} />
     </LoraxProvider>
   </ViewerBoundary>;
 }

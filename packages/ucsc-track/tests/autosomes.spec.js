@@ -9,14 +9,19 @@ test.beforeEach(() => { test.skip(!config.chromosomes, 'This preset loads a sing
 
 async function expectTrees(page, chrom) {
   const expected = config.chromosomes[chrom].file;
-  await expect.poll(() => page.evaluate(() => {
-    const state = document.querySelector('#lorax-track-frame')?.contentWindow?.loraxTrack?.getState();
-    if (state?.error) return state.error;
-    if (state?.connected && state.loaded && !state.treeLoading && state.treeCount > 0 && state.nodeCount > 0) {
-      return [state.filename, state.hostLocus.chrom, state.locus?.chrom];
-    }
-    return null;
-  }), { timeout: 120_000 }).toEqual([expected, chrom, chrom]);
+  await expect.poll(async () => {
+    const frame = await page.locator('#lorax-track-frame').elementHandle();
+    const viewer = await frame?.contentFrame();
+    if (!viewer) return null;
+    return viewer.evaluate(() => {
+      const state = window.loraxTrack?.getState();
+      if (state?.error) return state.error;
+      if (state?.connected && state.loaded && !state.treeLoading && state.treeCount > 0 && state.nodeCount > 0) {
+        return [state.filename, state.hostLocus.chrom, state.locus?.chrom];
+      }
+      return null;
+    });
+  }, { timeout: 120_000 }).toEqual([expected, chrom, chrom]);
   await expect(page.locator('#lorax-track-frame')).toHaveCount(1);
 }
 

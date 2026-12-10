@@ -1,63 +1,118 @@
-# Test the Lorax track on a UCSC dev vhost
+# Test the hosted Lorax track in UCSC
 
-The bundle contains a compiled viewer and a standard hg19 track hub. The existing
-Lorax service on GCP, `https://api.lorax.in`, serves the chr1–chr22 tree
-files in its `1000Genomes` project. UCSC serves the viewer and forwards its
-session and WebSocket requests. Apache loads the viewer alongside the vhost's
-existing Genome Browser installation. The dev host needs outbound HTTPS to that API.
+The hub, viewer, chromosome map, and coverage data are hosted on GCP under
+https://api.lorax.in/lorax/. The viewer calls the existing Lorax API directly.
+UCSC includes a small JavaScript bridge in its normal build and exposes two
+hub settings to that script.
 
-1. From the directory containing `lorax-ucsc-gcp.tar.gz`, unpack the bundle
-   and enter its directory. If you downloaded the **lorax-ucsc-gcp** artifact
-   from a **UCSC track test bundle** workflow run, unzip it first to get the tarball.
+## Install the UCSC changes
 
-   ```bash
-   tar -xzf lorax-ucsc-gcp.tar.gz
-   cd lorax-track
-   ```
+1. Unpack the test bundle and run
+   `python3 ucsc/install.py /path/to/kent`. The installer adds the bridge include,
+   exports the two hub settings, and registers the bridge in the JavaScript build.
+   It checks all insertion points before writing and supports repeat runs.
+2. Review the resulting changes in `hgTracks.c`, `imageV2.c`,
+   `src/hg/js/makefile`, and the new `src/hg/js/loraxUcsc.js`.
+   The included `ucsc/inline-lorax.patch` shows the source changes for UCSC v502.
+3. Build and install hgTracks and its JavaScript through the site's normal
+   development build procedure. Both the initial page and AJAX track responses
+   must come from the patched hgTracks binary.
+4. Remove the previous Lorax Apache includes if this vhost used the earlier
+   prototype. Confirm the page loads `loraxUcsc.js` through the normal UCSC
+   JavaScript include. Remove any old `ucsc-bridge.js` injection to avoid
+   starting both bridges.
 
-2. Copy the `htdocs/lorax/` directory to `/lorax/` under the test
-   vhost's document root and `htdocs/lorax-dataset.json` to its root. Check the
-   contact in `lorax/hub/hub.txt` before sharing the hub.
-3. Add these directives inside the **test vhost**, using the paths on that host.
+The hosted setup requires no Lorax Apache directives, API proxy, local viewer
+directory, or site-wide `lorax-dataset.json`. UCSC itself continues using its
+existing web server. The script also works when no Lorax hub is connected.
 
-   ```apache
-   Define LORAX_CA_FILE /path/to/system-ca-bundle
-   Include /path/to/lorax-track/apache-lorax.conf
-   Include /path/to/lorax-track/apache-gcp.conf
-   ```
+## Connect the hub
 
-   The first include adds the Lorax script to full `hgTracks` HTML responses.
-   The second forwards the viewer's requests to GCP. Typical CA bundle paths are
-   `/etc/pki/tls/certs/ca-bundle.crt` on RHEL and `/etc/ssl/certs/ca-certificates.crt`
-   on Debian. The config uses Apache 2.4.47+ and modules `ssl`, `proxy`,
-   `proxy_http`, `headers`, `setenvif`, `filter`, `substitute` and `env`. Check the Apache configuration and
-   reload it using the site's normal procedure.
-4. Open `/lorax-api/health` on the vhost and check for `"ok":true`. In the
-   Genome Browser, choose **My Data → Track Hubs → Connected Hubs** and add
-   `https://YOUR-TEST-VHOST/lorax/hub/hub.txt`. Choose **hg19**, then go to
-   `chr20:30,000,001-30,020,000`. The CGI must also be able to read that hub URL.
-   The equivalent single-click path on the same vhost is
-   `/cgi-bin/hgTracks?db=hg19&position=chr20%3A30000001-30020000&hubUrl=https://YOUR-TEST-VHOST/lorax/hub/hub.txt&lorax1kgChr20=dense`.
+In **My Data → Track Hubs**, connect the public hub at
 
-The **Lorax** row should show trees aligned with the UCSC ruler. Enter
-`chr1:30,000,001-30,020,000` in the position box to load chromosome 1 in
-the same track. The row header should show chr1 and the trees should redraw. Pan or
-zoom, click an edge to see its details, then set the track to **Hide** and click
-**Refresh**. Set it back to **Dense** to reopen it. **Disconnect** removes the hub.
+https://api.lorax.in/lorax/hub/hub.txt
 
-If you see only the coverage bar, check that `hgTracks` loaded
-`/lorax/ucsc-bridge.js` and that `/lorax-dataset.json` is reachable. If the
-viewer stays on “Connecting to Lorax”, check that `POST /lorax-api/init-session`
-returns 200 and the WebSocket to `/lorax-api/socket.io/` upgrades with HTTP 101.
-To switch off the integration on this vhost, remove the two Lorax includes and reload Apache.
+Choose hg19 and open `chr20:30,000,001-30,020,000`. The Lorax row should
+show interactive trees aligned with the ruler. Enter
+`chr1:30,000,001-30,020,000` to test a chromosome change.
 
-## Build the bundle from a checkout
+Pan or zoom in UCSC and in Lorax. Click an edge or sample for details, try
+metadata coloring and filters, move the track row, and hide/show the track.
+The first release supports one visible Lorax track.
 
-From the Lorax repository root, use Node.js 22.12+ and npm to build the archive.
+## Hub configuration
+
+Add these two settings inside each Lorax track’s trackDb stanza.
+
+```
+loraxConfigUrl https://api.lorax.in/lorax/datasets/1kg-hg19.json
+loraxViewerUrl https://api.lorax.in/lorax/index.html
+```
+
+These two settings are additions supplied by this integration. When checking
+the hub against the standard UCSC setting list, run
+`hubCheck -checkSettings -version=https://genome.ucsc.edu/goldenPath/help/trackDb/trackDbHub.html -extra=ucsc/extra-settings.txt https://api.lorax.in/lorax/hub/hub.txt`.
+The extra file declares the two settings to the validator while UCSC considers
+adding them to its published trackDb specification.
+
+The configuration identifies the assembly, dataset, version, API, chromosome
+files, and coordinate offsets. The hub's genome stanza identifies the assembly
+to UCSC. Future data sources use their own track and configuration. Every
+published dataset must match its declared assembly.
+
+The browser fetches the public configuration without credentials. Configuration
+and viewer URLs must use HTTPS. The viewer URL defaults to `../index.html`
+relative to the configuration URL when `loraxViewerUrl` is omitted.
+
+## Build and publish
+
+Build the test bundle by running these commands from the Lorax repository root.
 
 ```bash
 npm ci --workspace @lorax/ucsc-track --workspace @lorax/core --include-workspace-root
+npm --workspace @lorax/ucsc-track test
 bash integrations/ucsc/package.sh
 ```
 
-The archive is written to `integrations/ucsc/artifacts/lorax-ucsc-gcp.tar.gz`.
+The archive is `integrations/ucsc/artifacts/lorax-ucsc-gcp.tar.gz`.
+It contains the UCSC bridge and patch, the GCP static files, and these instructions.
+
+To publish static files to the existing website bucket, use
+`bash integrations/ucsc/deploy-hosted.sh`. The initial GCP setup routes
+`api.lorax.in/lorax/*` to the website backend bucket, with all other API paths
+using the existing backend service. The bucket allows public GET/HEAD CORS
+requests so UCSC can read dataset configurations. Entrypoints and configuration
+use `Cache-Control: no-cache`; content-hashed assets use immutable caching and gzip compression. The website's
+normal deployment excludes the `lorax/` folder so it preserves these files.
+
+If the deployment uses another hostname, update the hub's two URLs and the
+configuration's `apiBase` before publishing. The viewer and API should share
+a hostname to simplify browser connections.
+
+## Repeat the hosted browser tests
+
+With the patched local UCSC browser running at port 8000 and its legacy Lorax
+Apache includes disabled, use the following command in the Lorax repository root.
+
+```bash
+LORAX_UCSC_HOSTED=1 npm --workspace @lorax/ucsc-track run test:e2e
+```
+
+The tests read the published configuration, connect the public hub, and inspect
+the remote iframe through Playwright's frame API. The focused hosted checks also
+test denied storage, session cookies, origin checks, and direct GCP requests.
+
+## Troubleshooting
+
+- A coverage bar alone means the UCSC bridge or exported track settings are missing.
+- Use `window.loraxUcsc.getState()` in the UCSC page for bridge diagnostics.
+- The viewer checks the exact parent origin using its referrer. Preserve an
+  origin referrer for the iframe.
+- The viewer's own `window.loraxTrack.getState()` reports loading and API errors.
+  Inspect it in the iframe's browser console, since it is on another origin.
+- A configuration error has a Retry button. Verify the URL and CORS response.
+- Browsers may block persistent storage in embedded pages. The viewer can use
+  its session ID in memory and authenticates the WebSocket with that ID.
+
+To roll back the GCP routing, remove only the new `/lorax/*` path rule from
+the API host's path matcher. Keep the existing API default backend.

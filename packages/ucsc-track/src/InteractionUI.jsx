@@ -5,9 +5,10 @@ import './filter.css';
 import { HoverTooltip, formatTooltipValue } from '@lorax/core';
 import { displayedInterval, metadataLabel } from './interactionUtils.js';
 
-function useVisibleBounds() {
+function useVisibleBounds(hostBounds) {
   const [bounds, setBounds] = useState({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight });
   useEffect(() => {
+    if (hostBounds) return;
     let parent;
     const measure = () => {
       let next = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
@@ -18,7 +19,7 @@ function useVisibleBounds() {
           right: Math.min(window.innerWidth, window.parent.innerWidth - rect.left),
           bottom: Math.min(window.innerHeight, window.parent.innerHeight - rect.top),
         };
-      } catch { /* Standalone preview does not need parent geometry. */ }
+      } catch { /* Remote embeds receive their visible bounds from the host. */ }
       setBounds(previous => Object.keys(next).every(key => next[key] === previous[key]) ? previous : next);
     };
     measure();
@@ -33,8 +34,8 @@ function useVisibleBounds() {
       parent?.removeEventListener('resize', measure);
       parent?.removeEventListener('scroll', measure, true);
     };
-  }, []);
-  return bounds;
+  }, [hostBounds]);
+  return hostBounds ?? bounds;
 }
 
 function DetailRows({ value }) {
@@ -65,8 +66,8 @@ function Inspector({ state }) {
   </>;
 }
 
-export function InteractionUI({ state, enabled, filterProps }) {
-  const bounds = useVisibleBounds();
+export function InteractionUI({ state, enabled, filterProps, visibleBounds }) {
+  const bounds = useVisibleBounds(visibleBounds);
   const closeRef = useRef(null);
   const panelRef = useRef(null);
   useEffect(() => { if (state.panel) closeRef.current?.focus({ preventScroll: true }); }, [state.panel]);

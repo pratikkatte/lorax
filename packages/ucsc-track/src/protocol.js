@@ -50,11 +50,31 @@ export function datasetFileRequest(dataset) {
   throw new Error('Configure a Lorax project and file or a mounted dataset filePath.');
 }
 
+export function validApiBase(value) {
+  if (typeof value !== 'string') return false;
+  if (/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
+export function parentOrigin(location, referrer) {
+  const requested = new URL(location.href).searchParams.get('parentOrigin');
+  if (!requested) return location.origin;
+  const origin = new URL(requested);
+  if (origin.origin !== requested || !['https:', 'http:'].includes(origin.protocol)
+    || !referrer || new URL(referrer).origin !== requested) {
+    throw new Error('The UCSC parent origin does not match the embedding page.');
+  }
+  return requested;
+}
+
 export function validateDataset(dataset) {
   if (!dataset || typeof dataset.id !== 'string' || typeof dataset.label !== 'string'
     || dataset.hubTrack !== undefined && (typeof dataset.hubTrack !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(dataset.hubTrack))
     || typeof dataset.assembly !== 'string' || typeof dataset.chrom !== 'string'
-    || dataset.apiBase !== undefined && (typeof dataset.apiBase !== 'string' || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(dataset.apiBase))
+    || dataset.apiBase !== undefined && !validApiBase(dataset.apiBase)
     || dataset.defaultColorBy !== undefined && (typeof dataset.defaultColorBy !== 'string' || !dataset.defaultColorBy.trim())
     || !Number.isSafeInteger(dataset.offset)
     || !Number.isSafeInteger(dataset.length) || dataset.length < 1
@@ -116,6 +136,12 @@ export function fromLocal(coords, dataset) {
   const width = Math.min(maximum - minimum, Math.max(1, Math.round(coords[1] - coords[0])));
   const start = Math.max(minimum, Math.min(maximum - width, Math.round(coords[0]) + dataset.offset));
   return { assembly: dataset.assembly, chrom: dataset.chrom, start, end: start + width };
+}
+
+export function validVisibleBounds(bounds, width, height) {
+  return bounds && [bounds.left, bounds.top, bounds.right, bounds.bottom].every(Number.isFinite)
+    && bounds.left >= 0 && bounds.top >= 0 && bounds.right >= bounds.left && bounds.bottom >= bounds.top
+    && bounds.right <= width + 1 && bounds.bottom <= height + 1;
 }
 
 export function validGeometry(value) {

@@ -1,0 +1,32 @@
+--- a/src/hg/hgTracks/hgTracks.c
++++ b/src/hg/hgTracks/hgTracks.c
+@@ -12106,4 +12106,5 @@
+     jsIncludeFile("autocompleteCat.js", NULL);
+     jsIncludeFile("hgTracks.js", NULL);
++    jsIncludeFile("loraxUcsc.js", NULL);
+     jsIncludeFile("hui.js", NULL);
+     jsIncludeFile("spectrum.min.js", NULL);
+--- a/src/hg/hgTracks/imageV2.c
++++ b/src/hg/hgTracks/imageV2.c
+@@ -308,4 +308,12 @@
+ if (sameWord(track->tdb->type, "remote") && trackDbSetting(track->tdb, "url") != NULL)
+     jsonObjectAdd(ele, "url", newJsonString(trackDbSetting(track->tdb, "url")));
++
++// Public Lorax hub settings consumed by the inline viewer bridge.
++char *loraxConfigUrl = trackDbSetting(track->tdb, "loraxConfigUrl");
++char *loraxViewerUrl = trackDbSetting(track->tdb, "loraxViewerUrl");
++if (loraxConfigUrl != NULL)
++    jsonObjectAdd(ele, "loraxConfigUrl", newJsonString(loraxConfigUrl));
++if (loraxViewerUrl != NULL)
++    jsonObjectAdd(ele, "loraxViewerUrl", newJsonString(loraxViewerUrl));
+ 
+ // Close with some standard vars
+--- a/src/hg/js/makefile
++++ b/src/hg/js/makefile
+@@ -38,5 +38,5 @@
+ # SYMLINKED files are include in CGIs via a version or timestamped symlink
+ #           to force client side updates
+-SYMLINKED_FILES=${UCSC_JS_FILES} ${JQUERY_FILES}
++SYMLINKED_FILES=${UCSC_JS_FILES} ${JQUERY_FILES} loraxUcsc.js
+ 
+ ifdef LOWELAB

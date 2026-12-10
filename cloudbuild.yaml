@@ -142,7 +142,7 @@ steps:
         set -eo pipefail
         if [ "$(cat /workspace/website_changed)" = "true" ] && { [ "$BRANCH_NAME" = "main" ] || [ "$_FORCE_DEPLOY_WEBSITE" = "true" ]; }; then
           echo "Deploying website to Cloud Storage..."
-          gsutil -m rsync -r -d packages/website/dist/ gs://$_WEBSITE_BUCKET/
+          gsutil -m rsync -r -d -x '^lorax/' packages/website/dist/ gs://$_WEBSITE_BUCKET/
           # The HTML entrypoint selects the current content-hashed assets. It
           # must be revalidated on every visit so releases do not remain
           # invisible behind a stale index.html cache.

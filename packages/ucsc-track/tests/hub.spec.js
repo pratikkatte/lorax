@@ -16,8 +16,8 @@ test('the Track Hubs menu lets a user add Lorax through Connected Hubs', async (
   await page.getByRole('button', { name: 'Add Hub', exact: true }).click();
   await expect(page.getByText('Connected Hub:', { exact: true })).toBeVisible();
   await page.locator(`a[href^="../cgi-bin/hgTracks?db=${dataset.assembly}&"][href$="position=lastDbPos"]`).click();
-  await expect.poll(() => page.locator('#lorax-track-frame').evaluate(frame =>
-    frame.contentWindow.loraxTrack?.getState()?.treeCount || 0)).toBeGreaterThan(0);
+  await expect.poll(() => page.frameLocator('#lorax-track-frame').locator('body').evaluate(() =>
+    window.loraxTrack?.getState()?.treeCount || 0)).toBeGreaterThan(0);
 });
 
 test('a fresh cart stays inactive until the user connects the hub, and disconnecting closes Lorax', async ({ page }) => {
@@ -29,7 +29,7 @@ test('a fresh cart stays inactive until the user connects the hub, and disconnec
   plain.searchParams.delete(dataset.hubTrack);
   const backendRequests = [];
   page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith(`${dataset.apiBase ?? '/api'}/`)) backendRequests.push(request.url());
+    if (request.url().startsWith(new URL(dataset.apiBase ?? '/api', 'http://127.0.0.1:8000').href.replace(/\/$/, '') + '/')) backendRequests.push(request.url());
   });
   await page.goto(plain.href);
   await expect.poll(() => page.evaluate(() => window.loraxUcsc?.getState?.().enabled)).toBe(false);
@@ -44,8 +44,8 @@ test('a fresh cart stays inactive until the user connects the hub, and disconnec
   const nativeTrack = page.locator(`#imgTbl tr[id^="tr_hub_"][id$="_${dataset.hubTrack}"]`);
   await expect(nativeTrack).toBeVisible();
   await expect(nativeTrack.locator('+ #lorax-track-row iframe')).toHaveCount(1);
-  await expect.poll(() => page.locator('#lorax-track-frame').evaluate(frame =>
-    frame.contentWindow.loraxTrack?.getState()?.treeCount || 0)).toBeGreaterThan(0);
+  await expect.poll(() => page.frameLocator('#lorax-track-frame').locator('body').evaluate(() =>
+    window.loraxTrack?.getState()?.treeCount || 0)).toBeGreaterThan(0);
 
   page.once('dialog', dialog => dialog.accept());
   await page.locator('button[id$="_disconn"], input[id$="_disconn"]').first().click();

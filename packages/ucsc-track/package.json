@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && vite build --config vite.bridge.config.js",
+    "build": "vite build && vite build --config vite.bridge.config.js && vite build --config vite.hosted.config.js",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
