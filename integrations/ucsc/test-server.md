@@ -10,7 +10,8 @@ hub settings to that script.
 **Requires edits to two UCSC C files and the JavaScript makefile, plus the new
 bridge file. Rebuild and install `hgTracks` and its JavaScript after running the installer.**
 
-1. Unpack the test bundle and run
+1. [Download the installation bundle](https://raw.githubusercontent.com/pratikkatte/lorax/ucsc-lorax-track/integrations/ucsc/artifacts/lorax-ucsc-gcp.tar.gz),
+   extract it, and enter the extracted `lorax-track` directory. Run
    `python3 ucsc/install.py /path/to/kent`. The installer adds the bridge include,
    exports the two hub settings, and registers the bridge in the JavaScript build.
    It checks all insertion points before writing and supports repeat runs.
